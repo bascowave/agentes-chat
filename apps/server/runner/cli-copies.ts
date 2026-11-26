@@ -19,7 +19,7 @@ import {
 } from "@agenteschat/providers/cli-pins";
 import { GIT_BASH_PICK, gitBashPath } from "./cli-install";
 import { RunnerError } from "./errors";
-import { envValue, isExecutable, ownCommand, setCliPick } from "./executors";
+import { cliSpawn, envValue, isExecutable, ownCommand, setCliPick } from "./executors";
 
 /**
  * The one way this runner gets its coding CLIs (ADR 0228 §6). For each CLI the pin list names one version and each
@@ -422,15 +422,30 @@ function withKept(builtIn: CliPins, file: string): CliPins {
   }
 }
 
-/** `file --version`'s first line, or null when it doesn't answer. */
+/**
+ * `file --version`'s first line, or null when it doesn't answer. Started as every CLI the runner starts (`cliSpawn`):
+ * on Windows an npm `.cmd` launcher (`codex.cmd`, Cursor's `agent.cmd`) through cmd.exe, since Node refuses to start
+ * a `.cmd` or `.bat` itself (EINVAL).
+ */
 function versionOf(file: string): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile(
-      file,
-      ["--version"],
-      { timeout: 8000, encoding: "utf8", windowsHide: true, env: { ...process.env, ...CLI_NO_SELF_UPDATE } },
-      (err, stdout) => resolve(err ? null : (stdout.trim().split("\n")[0] ?? null)),
-    );
+    try {
+      const run = cliSpawn([file], ["--version"]);
+      execFile(
+        run.file,
+        run.args,
+        {
+          timeout: 8000,
+          encoding: "utf8",
+          windowsHide: true,
+          env: { ...process.env, ...CLI_NO_SELF_UPDATE, ...(run.env ?? {}) },
+          ...(run.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+        },
+        (err, stdout) => resolve(err ? null : (stdout.trim().split("\n")[0] ?? null)),
+      );
+    } catch {
+      resolve(null);
+    }
   });
 }
 

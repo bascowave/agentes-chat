@@ -50,7 +50,12 @@ services:
       retries: 10
 
   agentes:
-    image: ${AGENTES_IMAGE:-ghcr.io/agentes-chat/agentes:latest}
+    # This fork builds its own image from the repository (it carries fixes not yet in the published
+    # image), so a redeploy in Coolify rebuilds from the branch it points at.
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: agentes-chat-fork:latest
     environment:
       - SERVICE_URL_AGENTES_3000
       - PUBLIC_URL=${SERVICE_URL_AGENTES}
