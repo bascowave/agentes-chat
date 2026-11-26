@@ -214,3 +214,45 @@ describe("motion", () => {
     }
   });
 });
+
+describe("glideHeight", () => {
+  test("a glide that changes course carries the canceled glide's time over, never null", async () => {
+    const { glideHeight } = await import("../src/motion");
+    const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+    const { animate, getBoundingClientRect } = proto;
+    const made: { time: number | null }[] = [];
+    // A real Animation's currentTime is null once canceled, and setting null on a running one throws.
+    proto.animate = () => {
+      const state = { time: 0 as number | null };
+      made.push(state);
+      const anim = new EventTarget() as Animation;
+      Object.defineProperty(anim, "currentTime", {
+        get: () => state.time,
+        set: (v: number | null) => {
+          if (v === null) throw new TypeError("currentTime may not be changed from resolved to unresolved");
+          state.time = v;
+        },
+      });
+      Object.assign(anim, {
+        cancel() {
+          state.time = null;
+        },
+      });
+      return anim;
+    };
+    // Read in order: the first glide's target, then mid-way the box at 150 and the same target again.
+    const reads = [90, 150, 90];
+    proto.getBoundingClientRect = () => ({ height: reads.shift() ?? 90, width: 100 }) as DOMRect;
+    try {
+      const el = document.createElement("div");
+      glideHeight(el, 200);
+      const first = made[0];
+      if (first) first.time = 120;
+      // Same target height while gliding: the new glide goes on from the old one's time.
+      expect(() => glideHeight(el, 200)).not.toThrow();
+      expect(made[1]?.time).toBe(120);
+    } finally {
+      Object.assign(proto, { animate, getBoundingClientRect });
+    }
+  });
+});

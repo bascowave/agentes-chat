@@ -41,6 +41,9 @@ const sizedByCss = (el: Element) =>
 export function glideHeight(el: HTMLElement, from: number, ms: number = durations.morph): number {
   const running = glides.get(el);
   let start = from;
+  // Read before the cancel: a canceled animation's currentTime is null, and setting null on the new one throws
+  // ("currentTime may not be changed from resolved to unresolved"), which broke the page that drew it.
+  const at = running?.anim.currentTime ?? null;
   if (running) {
     start = el.getBoundingClientRect().height;
     running.anim.cancel();
@@ -54,7 +57,7 @@ export function glideHeight(el: HTMLElement, from: number, ms: number = duration
   const same = running && Math.abs(running.to - to) < 0.5 ? running : null;
   const base = same ?? { from: start, ms };
   const anim = el.animate(frames(base.from, to), { duration: base.ms, easing: MOVE });
-  if (same) anim.currentTime = same.anim.currentTime;
+  if (same && at !== null) anim.currentTime = at;
   glides.set(el, { anim, from: base.from, to, ms: base.ms });
   const end = () => {
     if (glides.get(el)?.anim === anim) glides.delete(el);
