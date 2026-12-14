@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -129,7 +130,7 @@ describe("a take is a row above the text", () => {
   });
 
   test("the css hides neither the field, nor the tools, nor the pills while there is a take", async () => {
-    const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+    const css = await Bun.file(fileURLToPath(new URL("../src/styles/components.css", import.meta.url))).text();
     expect(css).not.toContain(".ac-composer[data-voice] textarea");
     expect(css).not.toContain(".ac-composer[data-voice] .ac-composer__pills");
     expect(css).not.toContain(".ac-composer[data-voice] .ac-composer__tools");

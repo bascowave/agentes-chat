@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -76,7 +77,7 @@ test("a fine line right outside the face at every size, the web's widths the sha
     expect(workAuraReach(side)).toBeGreaterThan(side / 2 + width);
   }
   // The stylesheet's width per avatar size is `workAuraWidth`'s: 36 by default, 24 and 18, 56, 112; no blur.
-  const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+  const css = await Bun.file(fileURLToPath(new URL("../src/styles/components.css", import.meta.url))).text();
   expect(css).toContain(
     `--aura-width: ${workAuraWidth(36)}px;\n  position: absolute;\n  inset: calc(-1 * var(--aura-width));`,
   );

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -172,7 +173,7 @@ describe("the composer's +", () => {
 });
 
 describe("the composer's shape", () => {
-  const css = () => Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+  const css = () => Bun.file(fileURLToPath(new URL("../src/styles/components.css", import.meta.url))).text();
   /** The body of the last rule whose selector is exactly `selector` (the kit's own, after the bundle's base). */
   const rule = (sheet: string, selector: string) => {
     const at = sheet.lastIndexOf(`\n${selector} {`);

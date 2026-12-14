@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -46,7 +47,7 @@ describe("/conectar: confirm a computer's code", () => {
     const { state, router } = await open();
     expect(document.querySelector(".connect-page__code")?.textContent).toBe("K7Q·4ZP");
     // The code never breaks across lines on a narrow screen.
-    const css = await Bun.file(new URL("../src/layout.css", import.meta.url).pathname).text();
+    const css = await Bun.file(fileURLToPath(new URL("../src/layout.css", import.meta.url))).text();
     expect(css.split("\n.connect-page__code {")[1]?.split("}")[0]).toContain("white-space: nowrap;");
     const page = document.querySelector(".connect-page") as HTMLElement;
     expect(page.textContent).toContain("MacBook do Walter");

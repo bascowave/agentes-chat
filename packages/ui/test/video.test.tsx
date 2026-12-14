@@ -1,4 +1,5 @@
 import { afterAll, afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -29,7 +30,7 @@ afterEach(() => {
   far = false;
 });
 
-const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+const css = await Bun.file(fileURLToPath(new URL("../src/styles/components.css", import.meta.url))).text();
 /** The declarations of the first rule written exactly as `selector {`. */
 const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
 

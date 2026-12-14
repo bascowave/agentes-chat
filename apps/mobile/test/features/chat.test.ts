@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import type { LiveConsult, LiveRun, LiveWork, Message, RunConsultation, SecretRequest } from "@agenteschat/client";
 import { activitySentence, barElapsed, barFaces, barWords, facesOf } from "@agenteschat/client/lib/activity";
 import { questionWaitsOn } from "@agenteschat/client/lib/agent-questions";
@@ -82,7 +83,7 @@ import { chatScreenSource } from "./chat-screen-source";
 import { at, message, translator } from "./fixtures";
 
 /** A screen's source, for the wiring a test can't render (React Native). */
-const source = (path: string) => Bun.file(new URL(`../../src/${path}`, import.meta.url).pathname).text();
+const source = (path: string) => Bun.file(fileURLToPath(new URL(`../../src/${path}`, import.meta.url))).text();
 /** People typing, as `typingIn` gives them. */
 const typing = (...ids: string[]) => ids.map((id) => ({ id, kind: "typing" as const }));
 

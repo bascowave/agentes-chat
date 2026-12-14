@@ -41,13 +41,16 @@ afterEach(() => {
   removeDirs(dirs.splice(0));
 });
 
+const posixOnly = test.skipIf(process.platform === "win32");
+
 /** A vendor's build: a tarball with one program that says its version. */
 function tarball(program: string, version: string) {
   const src = tempDir("cli-src-");
   dirs.push(src);
   writeFileSync(path.join(src, program), `#!/bin/sh\necho "${program} ${version}"\n`, { mode: 0o755 });
   const file = path.join(src, "cli.tar.gz");
-  execFileSync("tar", ["-czf", file, "-C", src, program]);
+  // Paths relative to `src`: Git Bash's GNU tar reads `C:` in an absolute Windows path as a remote host.
+  execFileSync("tar", ["-czf", "cli.tar.gz", program], { cwd: src });
   const bytes = readFileSync(file);
   return { bytes, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
@@ -104,73 +107,81 @@ function copies(over: Partial<CliCopiesOptions> & { bytes?: Buffer; sha256?: str
   return { cli, home, fetched, changes, logs, told };
 }
 
-test("a CLI wanted here with no copy of the person's: the pinned build, checked, runs every call of its command", async () => {
-  const { cli, fetched, changes, told } = copies();
-  await cli.check();
-  const file = cli.file("antigravity") as string;
-  expect(fetched).toEqual(["https://downloads.example/antigravity.tar.gz"]);
-  expect(pickedCli("agy")).toBe(file);
-  expect(resolveCommand("agy")).toBe(file);
-  expect(execFileSync(file, { encoding: "utf8" }).trim()).toBe("antigravity 9.9.9");
-  expect(changes).toHaveLength(1);
-  expect(told[0]).toEqual(["antigravity", { state: "fetching", version: "9.9.9", done: 0, total: null }]);
-  expect(told.at(-1)).toEqual(["antigravity", { state: "ready", version: "9.9.9" }]);
-  expect(cli.info().fetch.antigravity).toEqual({ state: "ready", version: "9.9.9" });
-  // Already there: nothing fetched again, nothing to tell.
-  await cli.check();
-  expect(fetched).toHaveLength(1);
-  expect(changes).toHaveLength(1);
-});
-
-test("system mode: the agents' copy is root's alone to change, linked onto every agent's PATH where nothing else is", async () => {
-  // An archive whose files say anyone may write them (tar run as root keeps that).
-  const src = tempDir("cli-src-");
-  dirs.push(src);
-  writeFileSync(path.join(src, "antigravity"), '#!/bin/sh\necho "antigravity 9.9.9"\n', { mode: 0o777 });
-  mkdirSync(path.join(src, "lib"), { mode: 0o777 });
-  writeFileSync(path.join(src, "lib", "part.js"), "", { mode: 0o666 });
-  chmodSync(path.join(src, "antigravity"), 0o777);
-  chmodSync(path.join(src, "lib"), 0o777);
-  chmodSync(path.join(src, "lib", "part.js"), 0o666);
-  const file = path.join(src, "cli.tar.gz");
-  execFileSync("tar", ["-czf", file, "-C", src, "antigravity", "lib"]);
-  const bytes = readFileSync(file);
-  const bin = tempDir("bin-");
-  dirs.push(bin);
-  const { cli } = copies({ bytes, sha256: createHash("sha256").update(bytes).digest("hex"), shared: { bin } });
-  expect(cli.forAgents).toBe(true);
-  // As root's tar would, the archive's modes kept as they are.
-  const umask = process.umask(0);
-  try {
+// Runs the build, a `#!/bin/sh` script, which Windows can't start.
+posixOnly(
+  "a CLI wanted here with no copy of the person's: the pinned build, checked, runs every call of its command",
+  async () => {
+    const { cli, fetched, changes, told } = copies();
     await cli.check();
-  } finally {
-    process.umask(umask);
-  }
-  const copy = cli.file("antigravity") as string;
-  const dir = path.dirname(copy);
-  // Nobody but its owner writes there; everyone reads, and enters its folders.
-  for (const f of [path.dirname(dir), dir, copy, path.join(dir, "lib"), path.join(dir, "lib", "part.js")]) {
-    expect({ f, write: statSync(f).mode & 0o022 }).toEqual({ f, write: 0 });
-    expect({ f, read: statSync(f).mode & 0o004 }).toEqual({ f, read: 0o004 });
-  }
-  expect(readlinkSync(path.join(bin, "agy"))).toBe(copy);
-  expect(execFileSync(path.join(bin, "agy"), { encoding: "utf8" }).trim()).toBe("antigravity 9.9.9");
-  // Someone's own `agy` there stays as it is.
-  setCliPick("agy", undefined);
-  const theirs = tempDir("bin-");
-  dirs.push(theirs);
-  writeFileSync(path.join(theirs, "agy"), "#!/bin/sh\n", { mode: 0o755 });
-  const kept = copies({ bytes, sha256: createHash("sha256").update(bytes).digest("hex"), shared: { bin: theirs } });
-  await kept.cli.check();
-  expect(lstatSync(path.join(theirs, "agy")).isSymbolicLink()).toBe(false);
-  // The runner's own link to an older copy moves to the new one.
-  setCliPick("agy", undefined);
-  const again = copies({ bytes, sha256: createHash("sha256").update(bytes).digest("hex"), shared: { bin } });
-  rmSync(path.join(bin, "agy"));
-  symlinkSync(path.join(again.home, "clis", "antigravity-1.0.0", "antigravity"), path.join(bin, "agy"));
-  await again.cli.check();
-  expect(readlinkSync(path.join(bin, "agy"))).toBe(again.cli.file("antigravity") as string);
-});
+    const file = cli.file("antigravity") as string;
+    expect(fetched).toEqual(["https://downloads.example/antigravity.tar.gz"]);
+    expect(pickedCli("agy")).toBe(file);
+    expect(resolveCommand("agy")).toBe(file);
+    expect(execFileSync(file, { encoding: "utf8" }).trim()).toBe("antigravity 9.9.9");
+    expect(changes).toHaveLength(1);
+    expect(told[0]).toEqual(["antigravity", { state: "fetching", version: "9.9.9", done: 0, total: null }]);
+    expect(told.at(-1)).toEqual(["antigravity", { state: "ready", version: "9.9.9" }]);
+    expect(cli.info().fetch.antigravity).toEqual({ state: "ready", version: "9.9.9" });
+    // Already there: nothing fetched again, nothing to tell.
+    await cli.check();
+    expect(fetched).toHaveLength(1);
+    expect(changes).toHaveLength(1);
+  },
+);
+
+// System mode and the modes it checks are POSIX only; Windows has no write bits for others.
+posixOnly(
+  "system mode: the agents' copy is root's alone to change, linked onto every agent's PATH where nothing else is",
+  async () => {
+    // An archive whose files say anyone may write them (tar run as root keeps that).
+    const src = tempDir("cli-src-");
+    dirs.push(src);
+    writeFileSync(path.join(src, "antigravity"), '#!/bin/sh\necho "antigravity 9.9.9"\n', { mode: 0o777 });
+    mkdirSync(path.join(src, "lib"), { mode: 0o777 });
+    writeFileSync(path.join(src, "lib", "part.js"), "", { mode: 0o666 });
+    chmodSync(path.join(src, "antigravity"), 0o777);
+    chmodSync(path.join(src, "lib"), 0o777);
+    chmodSync(path.join(src, "lib", "part.js"), 0o666);
+    const file = path.join(src, "cli.tar.gz");
+    execFileSync("tar", ["-czf", "cli.tar.gz", "antigravity", "lib"], { cwd: src });
+    const bytes = readFileSync(file);
+    const bin = tempDir("bin-");
+    dirs.push(bin);
+    const { cli } = copies({ bytes, sha256: createHash("sha256").update(bytes).digest("hex"), shared: { bin } });
+    expect(cli.forAgents).toBe(true);
+    // As root's tar would, the archive's modes kept as they are.
+    const umask = process.umask(0);
+    try {
+      await cli.check();
+    } finally {
+      process.umask(umask);
+    }
+    const copy = cli.file("antigravity") as string;
+    const dir = path.dirname(copy);
+    // Nobody but its owner writes there; everyone reads, and enters its folders.
+    for (const f of [path.dirname(dir), dir, copy, path.join(dir, "lib"), path.join(dir, "lib", "part.js")]) {
+      expect({ f, write: statSync(f).mode & 0o022 }).toEqual({ f, write: 0 });
+      expect({ f, read: statSync(f).mode & 0o004 }).toEqual({ f, read: 0o004 });
+    }
+    expect(readlinkSync(path.join(bin, "agy"))).toBe(copy);
+    expect(execFileSync(path.join(bin, "agy"), { encoding: "utf8" }).trim()).toBe("antigravity 9.9.9");
+    // Someone's own `agy` there stays as it is.
+    setCliPick("agy", undefined);
+    const theirs = tempDir("bin-");
+    dirs.push(theirs);
+    writeFileSync(path.join(theirs, "agy"), "#!/bin/sh\n", { mode: 0o755 });
+    const kept = copies({ bytes, sha256: createHash("sha256").update(bytes).digest("hex"), shared: { bin: theirs } });
+    await kept.cli.check();
+    expect(lstatSync(path.join(theirs, "agy")).isSymbolicLink()).toBe(false);
+    // The runner's own link to an older copy moves to the new one.
+    setCliPick("agy", undefined);
+    const again = copies({ bytes, sha256: createHash("sha256").update(bytes).digest("hex"), shared: { bin } });
+    rmSync(path.join(bin, "agy"));
+    symlinkSync(path.join(again.home, "clis", "antigravity-1.0.0", "antigravity"), path.join(bin, "agy"));
+    await again.cli.check();
+    expect(readlinkSync(path.join(bin, "agy"))).toBe(again.cli.file("antigravity") as string);
+  },
+);
 
 test("system mode: a new pin replaces the runner's older copy the agents reach", async () => {
   const bin = tempDir("bin-");
@@ -325,27 +336,31 @@ test("the built-in pins: every CLI pinned, https and a hash for each build; the 
   expect(cliVersionAtLeast(CLI_PINS.antigravity.version, ANTIGRAVITY_NEON_CLI)).toBe(true);
 });
 
-test("a build made from another file of its package, started with files of its own: both kept with the pick", async () => {
-  const made = tarball("antigravity", "9.9.9");
-  const pins = pinsFor(made);
-  // As MinGit's bash (a copy of `sh.exe` named `bash.exe`) and Cursor's Windows `node.exe` with its `index.js`.
-  pins.antigravity.builds["linux-x64"] = {
-    ...(pins.antigravity.builds["linux-x64"] as NonNullable<(typeof pins.antigravity.builds)["linux-x64"]>),
-    executable: "bin/agy-copy",
-    from: "antigravity",
-    launch: ["antigravity"],
-  };
-  const { cli } = copies({ pins, bytes: made.bytes, sha256: made.sha256 });
-  await cli.ensure("antigravity");
-  const file = cli.file("antigravity") as string;
-  expect(execFileSync(file, { encoding: "utf8" }).trim()).toBe("antigravity 9.9.9");
-  expect(pickedCli("agy")).toBe(file);
-  const launch = path.join(path.dirname(path.dirname(file)), "antigravity");
-  expect(pickedLaunch("agy")).toEqual([launch]);
-  // Every start of the command goes through the pick with its files first, on Windows as elsewhere.
-  expect(cliSpawn(["agy"], ["-p", "hi"], "", "linux")).toEqual({ file, args: [launch, "-p", "hi"] });
-  expect(cliSpawn(["agy"], ["-p", "hi"], "", "win32")).toMatchObject({ file, args: [launch, "-p", "hi"] });
-});
+// Runs the build, a `#!/bin/sh` script, which Windows can't start.
+posixOnly(
+  "a build made from another file of its package, started with files of its own: both kept with the pick",
+  async () => {
+    const made = tarball("antigravity", "9.9.9");
+    const pins = pinsFor(made);
+    // As MinGit's bash (a copy of `sh.exe` named `bash.exe`) and Cursor's Windows `node.exe` with its `index.js`.
+    pins.antigravity.builds["linux-x64"] = {
+      ...(pins.antigravity.builds["linux-x64"] as NonNullable<(typeof pins.antigravity.builds)["linux-x64"]>),
+      executable: "bin/agy-copy",
+      from: "antigravity",
+      launch: ["antigravity"],
+    };
+    const { cli } = copies({ pins, bytes: made.bytes, sha256: made.sha256 });
+    await cli.ensure("antigravity");
+    const file = cli.file("antigravity") as string;
+    expect(execFileSync(file, { encoding: "utf8" }).trim()).toBe("antigravity 9.9.9");
+    expect(pickedCli("agy")).toBe(file);
+    const launch = path.join(path.dirname(path.dirname(file)), "antigravity");
+    expect(pickedLaunch("agy")).toEqual([launch]);
+    // Every start of the command goes through the pick with its files first, on Windows as elsewhere.
+    expect(cliSpawn(["agy"], ["-p", "hi"], "", "linux")).toEqual({ file, args: [launch, "-p", "hi"] });
+    expect(cliSpawn(["agy"], ["-p", "hi"], "", "win32")).toMatchObject({ file, args: [launch, "-p", "hi"] });
+  },
+);
 
 test("a package that lacks the file its program is made from is refused, never half kept", async () => {
   const made = tarball("antigravity", "9.9.9");

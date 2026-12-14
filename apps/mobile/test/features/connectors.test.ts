@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   ApiError,
   type Connection,
@@ -468,7 +469,7 @@ test("icons only from our own path; brand colors only as #rrggbb; monograms; htt
 
 describe("Ferramentas: each pick saves at once (ADR 0016 addendum of 2026-12-09)", () => {
   const read = (path: string) =>
-    Bun.file(new URL(`../../src/features/connectors/${path}`, import.meta.url).pathname).text();
+    Bun.file(fileURLToPath(new URL(`../../src/features/connectors/${path}`, import.meta.url))).text();
 
   test("no Salvar and nothing to decide: a pick saves that tool alone, as a person's decision", async () => {
     const [screen, review] = await Promise.all([read("ToolsScreen.tsx"), read("ToolReview.tsx")]);
@@ -667,7 +668,7 @@ describe("GitHub through the agentes.chat app (ADR 0156), as the web shows it", 
 
   test("the phone's Conectores lists the step on the team's side, creating it through the same handover", async () => {
     const read = (path: string) =>
-      Bun.file(new URL(`../../src/features/connectors/${path}`, import.meta.url).pathname).text();
+      Bun.file(fileURLToPath(new URL(`../../src/features/connectors/${path}`, import.meta.url))).text();
     const [gallery, app] = await Promise.all([read("ConnectorsScreen.tsx"), read("GitHubApp.tsx")]);
     expect(gallery).toContain("!personal && serverAppToSetUp(serverApp.data)");
     expect(gallery.indexOf("<ServerAppStep")).toBeLessThan(gallery.indexOf('t("mobile.connectors.connected")'));
@@ -757,7 +758,7 @@ describe("GitHub through the agentes.chat app (ADR 0156), as the web shows it", 
 
   test("connecting offers the app first and finishes its install itself; the link route finishes it with the app closed", async () => {
     const read = (path: string) =>
-      Bun.file(new URL(`../../src/features/connectors/${path}`, import.meta.url).pathname).text();
+      Bun.file(fileURLToPath(new URL(`../../src/features/connectors/${path}`, import.meta.url))).text();
     const [connect, back, app] = await Promise.all([
       read("connect.tsx"),
       read("OAuthReturn.tsx"),

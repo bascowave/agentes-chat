@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -181,7 +182,7 @@ describe("one dialog frame", () => {
   });
 
   test("the CSS: one inset token, one scrim token, parts 16 apart, a body that hosts card-bleed parts", async () => {
-    const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+    const css = await Bun.file(fileURLToPath(new URL("../src/styles/components.css", import.meta.url))).text();
     const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
     expect(rule(".ac-dialog__scrim")).toContain("background: var(--scrim);");
     expect(css).toContain("--dialog-part-end: calc(var(--form-gap) - var(--dialog-ring));");
@@ -349,7 +350,7 @@ describe("the one automatic line, and the approval's one row", () => {
 });
 
 test("a dialog body's parts fill it: a select in a form's column is the column's width", async () => {
-  const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+  const css = await Bun.file(fileURLToPath(new URL("../src/styles/components.css", import.meta.url))).text();
   expect(css).toContain(
     ":is(.ac-field, .ac-form, .ac-dialog__body, .ac-details__body, .ac-section, .ac-disclosure__body) > .ac-select {\n  width: 100%;",
   );

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -902,7 +903,7 @@ describe("Rotinas", () => {
       expect(time.classList.contains("is-minor")).toBe(
         !/^(00|06|12|18):00$/.test(time.textContent ?? "") && !time.classList.contains("is-day"),
       );
-    const css = (await Bun.file(new URL("../src/pages/routines.css", import.meta.url).pathname).text()).replace(
+    const css = (await Bun.file(fileURLToPath(new URL("../src/pages/routines.css", import.meta.url))).text()).replace(
       /\/\*[\s\S]*?\*\//g,
       "",
     );

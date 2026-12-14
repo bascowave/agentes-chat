@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -214,7 +215,7 @@ describe("Notificações", () => {
 
   test("the count line keeps one line, the filter going under it when both don't fit; nothing hides behind a hover", async () => {
     const css = (
-      await Bun.file(new URL("../../../packages/ui/src/styles/components.css", import.meta.url).pathname).text()
+      await Bun.file(fileURLToPath(new URL("../../../packages/ui/src/styles/components.css", import.meta.url))).text()
     ).replace(/\/\*[\s\S]*?\*\//g, "");
     const rule = /\n\.ac-pagehead__metaline > \.ac-pagehead__meta \{([^}]*)\}/.exec(css)?.[1];
     expect(rule).toBeDefined();
@@ -237,10 +238,9 @@ describe("Notificações", () => {
     const line = head.querySelector(".ac-pagehead__metaline") as HTMLElement;
     expect(line.firstElementChild?.textContent).toBe("1 coisa esperando você\u00a0· 3 não lidas");
     expect(line.querySelector(".ac-pagehead__metaacts .ib-filter")?.textContent).toBe("Tudo");
-    const css = (await Bun.file(new URL("../src/pages/notifications.css", import.meta.url).pathname).text()).replace(
-      /\/\*[\s\S]*?\*\//g,
-      "",
-    );
+    const css = (
+      await Bun.file(fileURLToPath(new URL("../src/pages/notifications.css", import.meta.url))).text()
+    ).replace(/\/\*[\s\S]*?\*\//g, "");
     // The title row wraps as every page's does (the kit's rule); Marcar tudo como lido stays beside it on a phone.
     expect(css).not.toMatch(/\.ib-head \.ac-pagehead__(row|text|bar) \{/);
     expect(css).toMatch(/\.ib-head \.ac-pagehead__actions \{[^}]*flex-basis: auto;/);
@@ -1092,7 +1092,7 @@ describe("what the workspace itself tells: nobody's face, its own", () => {
   });
 
   test("an unread row carries a dot under its time; Mark all as read is a button in the header while any is unread", async () => {
-    const css = await Bun.file(new URL("../src/pages/notifications.css", import.meta.url).pathname).text();
+    const css = await Bun.file(fileURLToPath(new URL("../src/pages/notifications.css", import.meta.url))).text();
     // The dot is drawn by the row's end (no element of its own).
     expect(css).toMatch(
       /\.ib-row\.is-unread \.ib-row__end::after \{[^}]*border-radius: 50%[^}]*background: var\(--danger\)/,
@@ -1109,7 +1109,7 @@ describe("what the workspace itself tells: nobody's face, its own", () => {
   });
 
   test("a headline with no name in it carries the unread weight whole, and loses it once read", async () => {
-    const css = await Bun.file(new URL("../src/pages/notifications.css", import.meta.url).pathname).text();
+    const css = await Bun.file(fileURLToPath(new URL("../src/pages/notifications.css", import.meta.url))).text();
     expect(css).toMatch(/\.nt-what:not\(:has\(b\)\) \{[^}]*font-weight: 600/);
     // The inbox's rows (ADR 0218): a read one with nobody's name in its headline is as quiet as any read row.
     expect(css).toMatch(/\.ib-row:not\(\.is-unread\)[^{}]*:not\(:has\(b\)\)[^{}]*\{[^}]*font-weight: 500/);
@@ -1130,7 +1130,7 @@ describe("what the workspace itself tells: nobody's face, its own", () => {
     expect(row("n-held").querySelector(".ib-row__sub")?.textContent).toBe(line);
     // How to contest it is never cut off: the row keeps one line, the open item says it whole.
     expect(read().querySelector(".ib-read__say")?.textContent).toBe(line);
-    const css = await Bun.file(new URL("../src/pages/notifications.css", import.meta.url).pathname).text();
+    const css = await Bun.file(fileURLToPath(new URL("../src/pages/notifications.css", import.meta.url))).text();
     expect(/\n\.ib-read__say \{([^}]*)\}/.exec(css)?.[1]).not.toMatch(/line-clamp|nowrap|overflow: hidden/);
     expect(row("n-held").querySelector(".ib-row__face .nt-sys svg")).toBeTruthy();
     expect(row("n-held").getAttribute("aria-label")).toBe("Ada está em pausa, não lida");
@@ -1278,10 +1278,9 @@ describe("its computer is ready: what comes next", () => {
       "ib-row__sub",
     ]);
     expect(item.querySelector(".ib-row__end")?.textContent).toBeTruthy();
-    const css = (await Bun.file(new URL("../src/pages/notifications.css", import.meta.url).pathname).text()).replace(
-      /\/\*[\s\S]*?\*\//g,
-      "",
-    );
+    const css = (
+      await Bun.file(fileURLToPath(new URL("../src/pages/notifications.css", import.meta.url))).text()
+    ).replace(/\/\*[\s\S]*?\*\//g, "");
     const body = (selector: string) =>
       new RegExp(`\\n *${selector.replace(/[.()>:]/g, "\\$&")} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
     // The face, the words, the time: three columns, the words taking what is left.
@@ -1451,10 +1450,9 @@ describe("Esperando você: what only points somewhere opens beside the list, wit
   });
 
   test("its geometry, from the stylesheet: the open item beside the list, one of the two at a time on a narrow screen", async () => {
-    const css = (await Bun.file(new URL("../src/pages/notifications.css", import.meta.url).pathname).text()).replace(
-      /\/\*[\s\S]*?\*\//g,
-      "",
-    );
+    const css = (
+      await Bun.file(fileURLToPath(new URL("../src/pages/notifications.css", import.meta.url))).text()
+    ).replace(/\/\*[\s\S]*?\*\//g, "");
     const narrow = css.split("\n@media (max-width: 900px) {")[1]?.split("\n}")[0] ?? "";
     /** The body of a rule written at the top level of `sheet` (two-space indented inside a media block). */
     const rule = (selector: string, sheet = css) =>

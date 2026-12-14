@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { generate } from "../scripts/generate";
 import * as tokens from "../src/index";
 
-const SOURCE = new URL("../../ui/src/styles/tokens.css", import.meta.url).pathname;
-const GENERATED = new URL("../src/generated.ts", import.meta.url).pathname;
+const SOURCE = fileURLToPath(new URL("../../ui/src/styles/tokens.css", import.meta.url));
+const GENERATED = fileURLToPath(new URL("../src/generated.ts", import.meta.url));
 
 describe("@agenteschat/tokens from tokens.css", () => {
   test("the generated file is current (run `bun run tokens` in packages/tokens)", async () => {

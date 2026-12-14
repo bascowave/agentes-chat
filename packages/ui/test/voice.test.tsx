@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -278,7 +279,7 @@ describe("the wave's handle", () => {
 });
 
 test("the speed chips of a voice message and a video keep one width as the speed goes round (nothing beside them moves)", async () => {
-  const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+  const css = await Bun.file(fileURLToPath(new URL("../src/styles/components.css", import.meta.url))).text();
   for (const chip of [".ac-voice__speed", ".ac-video__speed"]) {
     const rule = css.split(`\n${chip} {`)[1]?.split("}")[0] ?? "";
     expect(rule).toMatch(/width: (36px|var\(--control-h-md\));/);

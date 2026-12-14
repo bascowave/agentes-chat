@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import type { ActivityEntry } from "@agenteschat/adapters/runner-control";
 import i18next from "i18next";
 import { groupByDay, hasMore, homesToFetch, mergePages, saidText, startCursor } from "../src/control/activity";
@@ -144,7 +145,7 @@ describe("each line in the person's words", () => {
 
 describe("Atividade's organization filter", () => {
   test("another organization keeps the lines shown dimmed under a bar until its page comes, as the app's lists do", async () => {
-    const src = await Bun.file(new URL("../src/layer/settings/Activity.tsx", import.meta.url).pathname).text();
+    const src = await Bun.file(fileURLToPath(new URL("../src/layer/settings/Activity.tsx", import.meta.url))).text();
     expect(src).toContain('<Refreshing busy={kept} label={t("common.loading")}>');
     expect(src).toContain("const kept = replacing && entries.length > 0;");
     // The spinner at the list's foot is for the next page only, or for a first load with nothing to keep.

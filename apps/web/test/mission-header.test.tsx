@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -162,7 +163,7 @@ describe("a mission's thread: the header is the mission's", () => {
 
   test("on a phone the no-computer note runs the header's whole width, as the strip above it, not under the title", async () => {
     const css = (
-      await Bun.file(new URL("../src/components/missions/missions.css", import.meta.url).pathname).text()
+      await Bun.file(fileURLToPath(new URL("../src/components/missions/missions.css", import.meta.url))).text()
     ).replace(/\/\*[\s\S]*?\*\//g, "");
     const phone = /@media \(max-width: 760px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
     expect(phone).toMatch(/\.mh__strip,\s*\.mh__note \{\s*grid-column: 1 \/ -1;/);

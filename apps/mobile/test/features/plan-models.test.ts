@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { planModelUsage } from "@agenteschat/client/lib/plan-usage";
 import { translator } from "./fixtures";
 
-const source = (file: string) => Bun.file(new URL(`../../src/features/${file}`, import.meta.url).pathname).text();
+const source = (file: string) => Bun.file(fileURLToPath(new URL(`../../src/features/${file}`, import.meta.url))).text();
 
 describe("Uso: a plan's models at a limit of their own", () => {
   test("one line each in the phone's words, in the plan's order, an expired limit left out", async () => {

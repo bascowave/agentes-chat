@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { agentsByAnyHandle } from "@agenteschat/client/lib/directory";
 import {
   cardLevelFor,
@@ -292,7 +293,8 @@ describe("creating an agent on the phone", () => {
 
   test("Criar agente is a list and a card: rows that open it, its bubble and look, a level picked from a list", async () => {
     // The screens are components the tests can't render: what they wire in, as text.
-    const read = (f: string) => Bun.file(new URL(`../../src/features/agents/${f}`, import.meta.url).pathname).text();
+    const read = (f: string) =>
+      Bun.file(fileURLToPath(new URL(`../../src/features/agents/${f}`, import.meta.url))).text();
     const [screen, look] = await Promise.all([read("NewAgentScreen.tsx"), read("LookPicker.tsx")]);
     // The bar says "Criar agente" alone, never a step count; no row to bring agents from another app.
     expect(screen).toContain('<PushedHeader title={t("newAgent.title")} solid={false} grouped />');
@@ -320,7 +322,9 @@ describe("creating an agent on the phone", () => {
 
   test("the custom color sheet: starts from the current color, applies it on done, keeps the drag from the scroll", async () => {
     // The sheet is a component the tests can't render: what it wires in, as text.
-    const sheet = await Bun.file(new URL("../../src/features/agents/ColorSheet.tsx", import.meta.url).pathname).text();
+    const sheet = await Bun.file(
+      fileURLToPath(new URL("../../src/features/agents/ColorSheet.tsx", import.meta.url)),
+    ).text();
     expect(sheet).toContain("hexToHsv(pickerStart(value))");
     expect(sheet).toMatch(
       /const done = \(\) => \{\s*\(onDone \?\? onChange\)\(hex as `#\$\{string\}`\);\s*onClose\(\);/,
@@ -330,7 +334,9 @@ describe("creating an agent on the phone", () => {
   });
 
   test("a drag on the color sheet runs on the UI thread and tells the form once, when the finger lets go", async () => {
-    const sheet = await Bun.file(new URL("../../src/features/agents/ColorSheet.tsx", import.meta.url).pathname).text();
+    const sheet = await Bun.file(
+      fileURLToPath(new URL("../../src/features/agents/ColorSheet.tsx", import.meta.url)),
+    ).text();
     // A pan from the first touch, never the JS responder: the sheet's scroll can't take the drag over mid-way.
     expect(sheet).not.toMatch(/onResponder(Grant|Move)/);
     expect(sheet.match(/usePanGesture\(\{\s*minDistance: 0,/g)).toHaveLength(2);

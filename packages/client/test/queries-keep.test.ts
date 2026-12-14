@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 
 /*
  * A query keyed on what the person is choosing (a model, a phrase, a filter) that drops its data while the next answer
@@ -6,7 +7,7 @@ import { expect, test } from "bun:test";
  */
 const KEEP_PREVIOUS = ["useSetupPreview", "useRuleParse", "useProblemReportPreview", "useApps"];
 
-const source = await Bun.file(new URL("../src/api/queries.ts", import.meta.url).pathname).text();
+const source = await Bun.file(fileURLToPath(new URL("../src/api/queries.ts", import.meta.url))).text();
 
 /** The body of the exported hook `name`, up to the next export. */
 const hook = (name: string) => {

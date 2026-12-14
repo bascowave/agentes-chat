@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -188,7 +189,7 @@ test("inside a Locked that runs it's off too: its box says so, and a press on it
 });
 
 test("on a phone or a touch screen its words are 16px, as every field's there: iOS zooms into a smaller one", async () => {
-  const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+  const css = await Bun.file(fileURLToPath(new URL("../src/styles/components.css", import.meta.url))).text();
   const touch = css.split("\n@media (max-width: 760px), (pointer: coarse) {")[1]?.split("\n}")[0] ?? "";
   const sixteen = touch.split("}").find((rule) => rule.includes("font-size: 16px;")) ?? "";
   expect(sixteen.split("{")[0]).toContain(".ac-chipfield__input");
@@ -243,7 +244,7 @@ describe("Token", () => {
   });
 
   test("a select inside a token draws no box of its own: its words and chevron, a plate only under the pointer", async () => {
-    const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+    const css = await Bun.file(fileURLToPath(new URL("../src/styles/components.css", import.meta.url))).text();
     const rule = (selector: string) =>
       css.split(`\n${selector} {\n`)[1]?.split("\n}")[0]?.trim().split(/;\s*/).filter(Boolean) ?? [];
     const trigger = rule(".ac-token__choice .ac-select__trigger");

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { FeedbackInput } from "@agenteschat/client";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
@@ -264,7 +265,9 @@ describe("the welcome wizard, right after the onboarding", () => {
 
   test("no box between an agent in a picture and the picture's edge clips it: its cap reaches past its face", async () => {
     // The pictures' rules that clip what overflows them, by the classes their selectors' last compound names.
-    const css = await Bun.file(new URL("../src/components/arrival/welcome-art.css", import.meta.url).pathname).text();
+    const css = await Bun.file(
+      fileURLToPath(new URL("../src/components/arrival/welcome-art.css", import.meta.url)),
+    ).text();
     const last = (selector: string) => selector.match(/[^\s>+~]+\s*$/)?.[0] ?? "";
     const clipping = new Set(
       [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]

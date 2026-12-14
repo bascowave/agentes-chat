@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { contrastRatio, opaque } from "../src/sky/math";
 
 /**
@@ -9,7 +10,7 @@ import { contrastRatio, opaque } from "../src/sky/math";
 
 const sheets = await Promise.all(
   ["tokens.css", "components.css"].map((name) =>
-    Bun.file(new URL(`../src/styles/${name}`, import.meta.url).pathname).text(),
+    Bun.file(fileURLToPath(new URL(`../src/styles/${name}`, import.meta.url))).text(),
   ),
 );
 

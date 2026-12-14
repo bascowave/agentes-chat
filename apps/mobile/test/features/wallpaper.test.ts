@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { rgbOf } from "@agenteschat/ui/agent/engine";
 import { WALLPAPER_GLINTS, wallpaperGlintTone, wallpaperSkyTones } from "@agenteschat/ui/sky/wallpaper";
 import {
@@ -15,7 +16,7 @@ import {
 } from "../../src/features/chat/wallpaper-logic";
 import { chatScreenSource } from "./chat-screen-source";
 
-const read = (rel: string) => Bun.file(new URL(`../../src/features/${rel}`, import.meta.url).pathname).text();
+const read = (rel: string) => Bun.file(fileURLToPath(new URL(`../../src/features/${rel}`, import.meta.url))).text();
 const pixel = (bytes: Uint8Array, w: number, x: number, y: number) => {
   const o = (y * w + x) * 4;
   return [bytes[o], bytes[o + 1], bytes[o + 2]];
@@ -125,7 +126,7 @@ describe("a conversation's background on the phone", () => {
     // ring, as its cards have none.
     const look = await read("chat/look.ts");
     expect(look).toContain("return cardEdge(scheme, os);");
-    const palette = await Bun.file(new URL("../../src/ui/palette.ts", import.meta.url).pathname).text();
+    const palette = await Bun.file(fileURLToPath(new URL("../../src/ui/palette.ts", import.meta.url))).text();
     expect(palette).toContain("appShadows(scheme).e1.find((l) => l.blur === 0 && l.spread > 0)");
     expect(palette).toContain('{ outlineWidth: ring.spread, outlineColor: ring.color, outlineStyle: "solid" }');
   });
