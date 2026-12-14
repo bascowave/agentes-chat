@@ -1,12 +1,10 @@
 import type { Agent, Message } from "@agenteschat/client";
-import { keys, useSurfaceLinks } from "@agenteschat/client";
+import { useSurfaceLinks } from "@agenteschat/client";
 import { APP_BRANDS } from "@agenteschat/client/lib/apps";
 import { seesDetails } from "@agenteschat/client/lib/audience";
-import { handOffOf, pairItemOf } from "@agenteschat/client/lib/consult-group";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime, joinNames } from "@agenteschat/client/lib/format";
 import {
-  consultationOfNotice,
   joinLineOf,
   type NoticeView,
   noticeOf,
@@ -18,6 +16,7 @@ import {
 } from "@agenteschat/client/lib/notices";
 import type { RoutineReply } from "@agenteschat/client/lib/routines";
 import { surfaceViaName } from "@agenteschat/client/lib/surface-links";
+import { talkNoticeOf } from "@agenteschat/client/lib/talk-line";
 import type { AppVia, SurfaceVia } from "@agenteschat/client/lib/via";
 import { stopsMovedOn } from "@agenteschat/client/lib/work";
 import {
@@ -30,9 +29,9 @@ import {
   type IconName,
   PixelStop,
   ProviderLogo,
+  RoleMark,
   WAVE_SECONDS,
 } from "@agenteschat/ui";
-import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -43,7 +42,6 @@ import { ConsultPairRow } from "@/components/ConsultGroup";
 import { DetailsLink } from "@/components/details-link";
 import { useOrg } from "@/components/org-context";
 import { SurfaceMark } from "@/components/SurfaceLink";
-import { SayWhy } from "@/components/tasks/TaskBits";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
@@ -143,27 +141,15 @@ export function NoticeLine({ message }: { message: Message }) {
   const notice = noticeOf(message.meta);
   if (!notice) return null;
   if (notice.kind === "joined" || notice.kind === "left") return <JoinLine message={message} />;
-  // A person stopped one of the agent's tasks (ADR 0128): its pill, with "Add a reason" for who stopped it. The
-  // conversation hides it while the stopped reply is here: the reply's own pill says it (`Timeline`).
+  // A person stopped one of the agent's tasks (ADR 0128): its pill. The conversation hides it while the stopped reply is
+  // here: the reply's own pill says it (`Timeline`).
   const stopped = stoppedNoticeOf(message.meta);
   if (stopped) return <StoppedLine message={message} notice={stopped} />;
-  // Another agent's request in this agent's DM: its pair row, opening the exchange.
-  const handed = handOffOf(message.meta);
-  if (handed)
-    return (
-      <div data-message-id={message.id}>
-        <ConsultPairRow askerId={handed.askerId} items={[handed.item]} handed askedIn={handed.askedIn} />
-      </div>
-    );
-  // Another agent's answer with its consultation, its reply not here: the same pair row a reply has (who asked
-  // whom), never the text written for the asking agent; a click opens what they said.
-  const consulted = consultationOfNotice(message.meta);
-  if (consulted)
-    return (
-      <div data-message-id={message.id}>
-        <ConsultPairRow askerId={consulted.askerId} items={[pairItemOf(consulted.consultation)]} />
-      </div>
-    );
+  // Another agent's request in this agent's DM, or another agent's answer with its question, its reply not here: the
+  // one talk line ("Theo ⇄ Atlas"), never the text written for the agents; a click opens what they said.
+  const talk = talkNoticeOf(message.meta);
+  if (talk)
+    return <ConsultPairRow askerId={talk.askerId} items={[talk.item]} handed={talk.handed} messageId={message.id} />;
   const view = noticeView(message, {
     author: dir.authorName(message.author, message.meta),
     agentByHandle: (handle) => dir.agentByHandle.get(handle.toLowerCase())?.name ?? null,
@@ -272,7 +258,7 @@ export function SpilledLine({ text }: { text: string }) {
 
 /** Who stopped a task, as its pill says it: the notice when there is one, else what the stopped reply knows. */
 export interface StopWho {
-  /** The notice the agent got (ADR 0128): who, their name, the reason, and "Dizer o motivo" for who stopped it. */
+  /** The notice the agent got (ADR 0128): who, their name and the reason given with the stop. */
   notice?: StoppedNotice | null;
   /** When the notice came. */
   at?: string;
@@ -284,75 +270,41 @@ export interface StopWho {
 
 /**
  * A stopped task as one pill: "You stopped Ada" only for who stopped it, "Ana stopped Ada" for anyone else, "Lodi
- * stopped Ada" when the right hand did at someone's word (with the reason once said), its time, and its actions:
- * Continuar (`cont`, where the task can pick up again) and, for who stopped it (or asked for it) while it has no
- * reason, "Add a reason" opening a field under it; the agent reads the reason on its next turn. `fallback`: its words
- * when no person stopped it (the step limit, stuck, its cause). Under the stopped reply when it is here
- * (`run-canceled`), else in the notice's place.
+ * stopped Ada" when the right hand did at someone's word (with the reason given with the stop), its time, and
+ * Continuar (`cont`, where the task can pick up again). `fallback`: its words when no person stopped it (the step
+ * limit, stuck, its cause). Under the stopped reply when it is here (`run-canceled`), else in the notice's place.
  */
 export function StopPill({
   agent,
   who,
   fallback,
   cont,
-  channelId,
   className,
 }: {
   agent: string;
   who: StopWho;
   fallback?: string | null;
   cont?: ReactNode;
-  channelId: string;
   className?: string;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
-  const qc = useQueryClient();
-  const [asking, setAsking] = useState(false);
-  // Shown at once; the notice's own copy follows when the conversation hears of it.
-  const [sent, setSent] = useState<string | null>(null);
   const notice = who.notice ?? null;
   const byUserId = notice?.byUserId || who.byUserId || null;
   const stopper = stopperOf({ byUserId, byAgentId: notice?.byAgentId || who.byAgentId }, me.user.id);
-  const reason = notice?.reason ?? sent;
+  const reason = notice?.reason;
   const sentence =
     stopLine(t, agent, stopper, {
       agent: (id) => notice?.byAgentName || dir.anyAgent(id)?.name,
       person: (id) => notice?.byName || dir.memberById.get(id)?.name,
     }) ?? (byUserId || !fallback ? t("run.stopped") : fallback);
-  // The person it was stopped for says why, also when the right hand did it at their word.
-  const sayWhy = Boolean(notice) && byUserId === me.user.id && !reason && !asking;
   return (
     <EventPill
       className={cx("cn-pill", className)}
       mark={<PixelStop size={12} dim />}
       time={who.at ? formatTime(i18n.language, who.at) : undefined}
-      actions={
-        cont || sayWhy ? (
-          <>
-            {cont}
-            {sayWhy && (
-              <EventPillAction onClick={() => setAsking(true)}>{t("taskManager.stopped.sayWhy")}</EventPillAction>
-            )}
-          </>
-        ) : undefined
-      }
-      below={
-        notice && asking && !reason ? (
-          <SayWhy
-            runId={notice.runId}
-            className="cn-stopped__why"
-            autoFocus
-            onCancel={() => setAsking(false)}
-            onSent={(why) => {
-              setSent(why);
-              setAsking(false);
-              void qc.invalidateQueries({ queryKey: keys.messages(org.id, channelId) });
-            }}
-          />
-        ) : undefined
-      }
+      actions={cont}
     >
       {sentence}
       {reason && ` · ${t("taskManager.stopped.reason", { reason })}`}
@@ -421,12 +373,7 @@ function StoppedLine({ message, notice }: { message: Message; notice: StoppedNot
     message.author.type === "agent" ? dir.authorName(message.author, message.meta) : t("channel.unknownAgent");
   return (
     <div data-message-id={message.id}>
-      <StopPill
-        agent={agent}
-        who={{ notice, at: message.createdAt }}
-        channelId={message.channelId}
-        className="cn-stopped"
-      />
+      <StopPill agent={agent} who={{ notice, at: message.createdAt }} className="cn-stopped" />
     </div>
   );
 }
@@ -493,6 +440,69 @@ export function RoutineTag({
   );
 }
 
+/** A reminder's tile: the bell's red on the phone's tiles (its `TILE_COLORS`), in the agents' dither. */
+const REMINDER_TILE = "#e0453a";
+
+/** What a message's head opens (`MessageHead`): a routine's run, or a reminder (`forName` null: for the viewer). */
+export type MessageHeadOf =
+  | { kind: "routine"; routine: RoutineReply; report: { open: boolean; onToggle: () => void } | null }
+  | { kind: "reminder"; routineId: string | null; forName: string | null };
+
+/**
+ * The top of a message a routine left, as the phone draws it (its `RoutineHead`): the routine's tile (Routines' own
+ * indigo, in the agents' dither) as tall as its name's line and beside it, "Routine" under the name ("Routine · See the
+ * report" when the run left one), then a hairline over the words. A reminder's opens the same way with the bell's red
+ * tile, "Reminder" and whom it is for: its routine is named with its own words, which follow. A link stretched over the
+ * whole head opens the routine in its details; "See the report" unfolds the report.
+ */
+export function MessageHead({ of }: { of: MessageHeadOf }) {
+  const { t } = useTranslation();
+  const routine = of.kind === "routine";
+  const id = routine ? of.routine.id : of.routineId;
+  const title = routine ? of.routine.name : t("channel.reminder");
+  const kind = routine
+    ? t("channel.routineKind")
+    : of.forName
+      ? t("channel.reminderFor", { name: of.forName })
+      : t("channel.reminderForYou");
+  const report = routine ? of.report : null;
+  const name = <span className="msg-head__name">{title}</span>;
+  return (
+    <div className="msg-head">
+      <RoleMark
+        color={routine ? "indigo" : REMINDER_TILE}
+        icon={routine ? "routines" : "bell"}
+        size={20}
+        className="msg-head__tile"
+      />
+      <span className="msg-head__words">
+        {id ? (
+          <DetailsLink
+            item={{ kind: "routine", id }}
+            className="msg-head__open"
+            title={t(routine ? "channel.routineTagTip" : "channel.reminderTip")}
+          >
+            {name}
+          </DetailsLink>
+        ) : (
+          name
+        )}
+        <span className="msg-head__kind">
+          {kind}
+          {report && (
+            <>
+              {" · "}
+              <button type="button" className="msg-head__report" aria-expanded={report.open} onClick={report.onToggle}>
+                {report.open ? t("channel.routineReportHide") : t("channel.routineReport")}
+              </button>
+            </>
+          )}
+        </span>
+      </span>
+    </div>
+  );
+}
+
 /**
  * An integration app's message (ADR 0251): its name, the "App" tag, and the outside sender it passed on, if any. Never a
  * profile: an app is no member.
@@ -501,7 +511,9 @@ export function AppAuthorTags({ name, sender }: { name: string; sender: string |
   const { t } = useTranslation();
   return (
     <>
-      <span title={t("integrations.appTip", { name })}>{name}</span>
+      <span className="ac-msg__name" title={t("integrations.appTip", { name })}>
+        {name}
+      </span>
       <span className="msg-reminder">{t("integrations.badge")}</span>
       {sender && (
         <span className="msg-reminder" title={t("integrations.senderTip", { sender, name })}>
@@ -520,6 +532,20 @@ export function AppViaTag({ via, person }: { via: AppVia; person: string }) {
     <span className="msg-reminder msg-via" title={t("apps.viaTip", { person, name: via.name })}>
       {mark ? <ProviderLogo id={mark} size="xs" /> : <Icon name="link" size={14} />}
       {t("apps.via", { name: via.name })}
+    </span>
+  );
+}
+
+/**
+ * An agent's message sent here for a person from another conversation: "on behalf of Ana", so the reader never takes
+ * it for the agent's own words to them.
+ */
+export function AskedByTag({ person, agent, mine }: { person: string; agent: string; mine: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <span className="msg-reminder msg-via" title={t("chat.notice.askedByTip", { person, agent })}>
+      <Icon name="person" size={14} />
+      {mine ? t("chat.notice.askedByYou") : t("chat.notice.askedBy", { person })}
     </span>
   );
 }
@@ -549,7 +575,7 @@ export function RoutineReport({ text }: { text: string }) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   return (
-    <div className="cn-report">
+    <div className="cn-report ac-msgcard">
       <MessageBody body={text} resolveMention={dir.mentionName} mentionTone={dir.mentionTone} />
     </div>
   );

@@ -3,30 +3,31 @@ import { createsRoutinesFor } from "@agenteschat/client/lib/audience";
 import { routineStateTime, routineStateWords } from "@agenteschat/client/lib/routine-view";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import {
-  Button,
-  EmptyState,
   Filters,
   GroupedList,
   GroupedRow,
   MEDIA_ROW,
   MediaRow,
+  RefreshControl,
   SCREEN_X,
   SearchField,
   SkeletonList,
   useReducedMotion,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { useFontScale } from "@/ui/text-scale";
+import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { useRowDirectory, useRowNamesComputers } from "../chat/row-data";
 import { CollapsibleSection } from "../chats/HomeSection";
 import { routineHref, widgetHref } from "../links/logic";
 import { mayCreate } from "../new/logic";
 import { AgentFace } from "../shared/Face";
-import { FirstUse, LoadFailed } from "../shared/FirstUse";
+import { FirstUse, LoadFailed, NoResults } from "../shared/FirstUse";
 import { useDirectory, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { useNextText, useSay, useWhenText } from "./hooks";
@@ -125,7 +126,7 @@ export function RoutinesScreen() {
         // Loading: the rows' own shape, never a spinner.
         <SkeletonList rows={4} />
       ) : routines.isError && !routines.data ? (
-        <LoadFailed onRetry={() => void refetch()} />
+        <LoadFailed onRetry={() => void refetch()} size="page" />
       ) : list.length === 0 ? (
         <FirstUse place="routines" acts={mayNew} label={t("routines.new")} onPress={openNew} />
       ) : (
@@ -156,10 +157,11 @@ export function RoutinesScreen() {
               ))}
               {groups.length === 0 && sections.filtered ? (
                 <Animated.View {...fade} layout={layout}>
-                  <EmptyState
-                    size="inline"
+                  <NoResults
+                    icon="filter"
                     title={t("routines.noResults")}
-                    action={<Button variant="secondary" size="sm" label={t("filters.clearAll")} onPress={clear} />}
+                    label={t("filters.clearAll")}
+                    onPress={clear}
                   />
                 </Animated.View>
               ) : null}
@@ -167,7 +169,6 @@ export function RoutinesScreen() {
                 <Animated.View {...fade} layout={layout}>
                   <CollapsibleSection
                     title={t("routines.done")}
-                    count={sections.done.length}
                     collapsed={!showDone}
                     onToggle={() => setShowDone((v) => !v)}
                   >
@@ -268,7 +269,11 @@ const RoutineRow = memo(function RoutineRow({
   // Something needs a look (a reason it paused, failures, waiting for a computer or a person): it says so in place of
   // when it runs.
   const needsLook = !done && state.tone === "waiting";
-  const next = nextText(r, new Date(now));
+  // Two lines a row: its name and when it runs. The next run's own line only while it is at work (the routine says it).
+  const next = isRunning(r) ? nextText(r, new Date(now)) : "";
+  // The chart has a fixed width. Give it its own line before a larger title starts wrapping mid-word.
+  const stacked = useFontScale() > CHROME_MAX_SCALE;
+  const runs = <RoutineRunBars routine={r} running={isRunning(r)} toRoutine slots={ROW_SLOTS} />;
   return (
     <GroupedRow
       icon={needsLook ? "wait" : whenIcon(r)}
@@ -279,14 +284,18 @@ const RoutineRow = memo(function RoutineRow({
       subLines={2}
       {...(needsLook ? { subTone: "amber" as const } : {})}
       {...(next && !needsLook ? { belowText: next } : {})}
-      valueLeading={<RoutineRunBars routine={r} running={isRunning(r)} toRoutine />}
+      {...(stacked ? { below: <View style={styles.runs}>{runs}</View> } : { valueLeading: runs })}
       chevron
       onPress={() => openRoutine(r)}
     />
   );
 });
 
+/** A row's strip: its last seven runs, half the routine's own, so its name and schedule keep the row's width. */
+const ROW_SLOTS = 7;
+
 const styles = StyleSheet.create({
+  runs: { alignSelf: "flex-start", paddingVertical: 12 },
   search: { paddingHorizontal: SCREEN_X, paddingTop: 8, paddingBottom: 10 },
   // The horizon, the agents' cards and the fold sit in the grouped list's column.
   in: { paddingHorizontal: SCREEN_X, paddingTop: 8 },

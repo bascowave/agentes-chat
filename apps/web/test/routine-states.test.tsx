@@ -752,15 +752,16 @@ describe("Approval cards: why, and asked while nobody watched", () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(6);
     const group = screen().getByRole("group", { name: "Pedido de aprovação" });
-    // Where it came from is with the rest of the action, behind "Ver detalhes".
-    await act(async () => fireEvent.click(within(group).getByRole("button", { name: "Ver detalhes" })));
+    // Where it came from is with the rest of the action, behind "Detalhes".
+    await act(async () => fireEvent.click(within(group).getByRole("button", { name: "Detalhes do pedido" })));
     const text = group.textContent ?? "";
-    const why = text.indexOf("O PR #42 corrige o login");
+    // The action it asks for first, then the agent's why, then the routine that asked.
     const action = text.indexOf("Fazer um merge");
-    const origin = text.indexOf("rotina «Revisar PRs»");
-    expect(why).toBeGreaterThan(-1);
-    expect(action).toBeGreaterThan(why);
-    expect(origin).toBeGreaterThan(action);
+    const why = text.indexOf("O PR #42 corrige o login");
+    const origin = text.lastIndexOf("rotina «Revisar PRs»");
+    expect(action).toBeGreaterThan(-1);
+    expect(why).toBeGreaterThan(action);
+    expect(origin).toBeGreaterThan(why);
   });
 });
 
@@ -806,7 +807,7 @@ describe("Chat: what a routine found", () => {
     const row = screen()
       .getAllByRole("article")
       .find((a) => a.textContent?.includes("Achei 3 erros novos")) as HTMLElement;
-    const tag = within(row).getByRole("link", { name: "Rotina «Sentry diário»" });
+    const tag = within(row).getByRole("link", { name: "Sentry diário" });
     // A new tab still lands on Rotinas with the routine open; a click opens it here, over the conversation.
     expect(tag.getAttribute("href")).toContain("open=rt-s");
     await click(tag);
@@ -853,7 +854,7 @@ describe("Chat: what a routine found", () => {
     const { api } = withRoutines([routine({ id: "rt-bd", name: "Resumo da manhã" })], runs, state);
     const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(6);
-    await click(screen().getByRole("link", { name: "Rotina «Resumo da manhã»" }));
+    await click(screen().getByRole("link", { name: "Resumo da manhã" }));
     await settle(4);
     const dialog = screen().getByRole("dialog", { name: "Resumo da manhã" });
     await runsTab(dialog);
@@ -862,5 +863,39 @@ describe("Chat: what a routine found", () => {
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
     expect(router.state.location.search).toEqual({ m: "m-told" });
     expect(screen().queryByRole("dialog", { name: "Resumo da manhã" })).toBeNull();
+  });
+});
+
+describe("an agent's routines on its page", () => {
+  test("one on and waiting for its event says what starts it, never Pausada; a paused one says Pausada", async () => {
+    const r = withRoutines([
+      routine({
+        id: "rt-pr",
+        name: "Revisar PR aberto",
+        agentId: ADA_ID,
+        trigger: { type: "event", event: "github.pr_opened" },
+        nextRunAt: null,
+      }),
+      routine({
+        id: "rt-month",
+        name: "Relatório do mês",
+        agentId: ADA_ID,
+        active: false,
+        nextRunAt: null,
+        state: "paused",
+      }),
+    ]);
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api: r.api });
+    await settle(8);
+    const row = screen().getByRole("button", { name: "Rotinas" });
+    // One of them is on: the row says no "paused" for them all.
+    expect(row.textContent).not.toContain("pausada");
+    await act(async () => fireEvent.click(row));
+    await settle(2);
+    const dialog = screen().getByRole("dialog", { name: "Rotinas" });
+    const line = (name: string) => within(dialog).getByRole("link", { name }).closest("li") as HTMLElement;
+    expect(line("Revisar PR aberto").textContent).toContain("PR aberto no GitHub");
+    expect(line("Revisar PR aberto").textContent).not.toContain("pausada");
+    expect(line("Relatório do mês").textContent).toContain("pausada");
   });
 });

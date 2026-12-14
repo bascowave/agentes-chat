@@ -25,7 +25,6 @@ import {
 import {
   appFacts,
   appMark,
-  appName,
   appsSettingsUrl,
   consentErrorOf,
   consentErrorParam,
@@ -164,12 +163,6 @@ describe("apps in words", () => {
     expect(appMark({ brand: "evil", displayKind: "https", name: "" })).toEqual({ kind: "initial", letter: "?" });
   });
 
-  test("a long name is cut at 40 characters with the whole of it kept; a short one stays whole", () => {
-    expect(appName("Claude")).toEqual({ short: "Claude", full: null });
-    const long = "A".repeat(50);
-    expect(appName(long)).toEqual({ short: `${"A".repeat(40)}…`, full: long });
-  });
-
   test("invisible characters in an address are written out", () => {
     expect(visibleText("claude.ai\u202e")).toBe("claude.ai\\u{202e}");
     expect(visibleText("loc\u200balhost:3000")).toBe("loc\\u{200b}alhost:3000");
@@ -243,7 +236,8 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
     expect(within(nav).getByRole("link", { name: "Sua conta" }).getAttribute("aria-current")).toBe("page");
     expect(section().getByRole("tab", { name: "Apps de IA" }).getAttribute("aria-selected")).toBe("true");
-    expect(section().getByRole("heading", { level: 2, name: "Apps de IA" })).toBeTruthy();
+    // The entry's title over its tabs.
+    expect(section().getByRole("heading", { level: 2, name: "Sua conta" })).toBeTruthy();
     const server = section().getByRole("region", { name: "Endereço do servidor" });
     expect(server.textContent).toContain(SERVER_URL);
     await click(within(server).getByRole("button", { name: "Copiar" }));
@@ -296,7 +290,7 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
     const cards = dialog()
       .getAllByRole("button")
       .filter((b) => b.classList.contains("apps-client"));
-    expect(cards.at(-1)?.textContent).toBe("Outro appQualquer app com MCP");
+    expect(cards.at(-1)?.textContent).toBe("Outro app Qualquer app com MCP");
 
     await click(dialog().getByRole("button", { name: /^Claude Code/ }));
     expect(dialog().getByRole("heading", { name: "Claude Code" })).toBeTruthy();
@@ -590,17 +584,16 @@ describe("a message sent through an AI app", () => {
         createdAt: new Date(Date.now() - 60_000).toISOString(),
         meta: via ? { via } : {},
       }) as Message;
+    const claude = { kind: "app", grantId: "g", name: "Claude", brand: "claude", host: "claude.ai" };
     state.messages = [
-      message(
-        "m1",
-        { kind: "app", grantId: "g", name: "Claude", brand: "claude", host: "claude.ai" },
-        { type: "person", id: me },
-      ),
+      message("m1", claude, { type: "person", id: me }),
+      message("m1b", claude, { type: "person", id: me }),
       message(
         "m2",
         { kind: "app", grantId: "g2", name: "Script do Blender", brand: null, host: null },
         { type: "person", id: me },
       ),
+      message("m2b", null, { type: "person", id: me }),
       // Only people's messages: an agent's meta never draws it.
       message(
         "m3",
@@ -612,6 +605,10 @@ describe("a message sent through an AI app", () => {
     await settle(8);
     const tags = [...document.querySelectorAll(".msg-via")] as HTMLElement[];
     expect(tags.map((tag) => tag.textContent)).toEqual(["via Claude", "via Script do Blender"]);
+    expect(tags.map((tag) => tag.closest("article")?.dataset.messageId)).toEqual(["m1", "m2"]);
+    for (const tag of tags) expect(tag.closest(".ac-visually-hidden")).toBeNull();
+    expect(document.querySelector('[data-message-id="m1b"]')?.getAttribute("data-run")).toBe("end");
+    expect(document.querySelector('[data-message-id="m2b"]')?.getAttribute("data-run")).toBe("solo");
     expect(tags[0]?.querySelector(".ac-brand")?.getAttribute("data-mark")).toBe("claude");
     expect(tags[0]?.getAttribute("title")).toBe("Enviada por Walter pelo Claude, um app conectado");
     expect(tags[1]?.querySelector(".ac-brand")).toBeNull();

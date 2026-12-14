@@ -41,8 +41,7 @@ const sizedByCss = (el: Element) =>
 export function glideHeight(el: HTMLElement, from: number, ms: number = durations.morph): number {
   const running = glides.get(el);
   let start = from;
-  // Read before the cancel: a canceled animation's currentTime is null, and setting null on the new one throws
-  // ("currentTime may not be changed from resolved to unresolved"), which broke the page that drew it.
+  // Read before the cancel, which leaves its time unresolved: a new animation set to that throws (Chromium, WebKit).
   const at = running?.anim.currentTime ?? null;
   if (running) {
     start = el.getBoundingClientRect().height;
@@ -134,6 +133,12 @@ export function crossFade(el: HTMLElement, old: HTMLElement) {
   out.addEventListener("finish", done);
   out.addEventListener("cancel", done);
 }
+
+/**
+ * A scroll's behaviour: smooth, or at once under reduced motion. A smooth scroll is motion too, and one still under way
+ * leaves the page somewhere else a moment later.
+ */
+export const scrollMotion = (): ScrollBehavior => (prefersReducedMotion() ? "auto" : "smooth");
 
 /** `.ac-arrive`'s place in a sequence: it starts `ms` after the click, one place at a time. */
 export const arriveAfter = (ms: number) => ({ "--arrive-delay": `${ms}ms` }) as CSSProperties;

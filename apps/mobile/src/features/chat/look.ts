@@ -13,31 +13,35 @@ import {
   wallpaperFor,
   wallpaperHueOf,
 } from "@agenteschat/client/lib/wallpaper";
-import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import { wallpaperStrength } from "@agenteschat/ui/sky/wallpaper";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { type LayoutChangeEvent, type StyleProp, StyleSheet, useWindowDimensions, type ViewStyle } from "react-native";
+import { type LayoutChangeEvent, type StyleProp, StyleSheet, type ViewStyle } from "react-native";
 import { useOrg } from "@/providers/org";
 import { useTheme } from "@/ui";
 import { cardEdge, type Scheme } from "@/ui/palette";
-import { useContentWidth } from "@/ui/pane";
-import { type Corners, RADIUS } from "@/ui/radius";
-import { BUBBLE_PART_CORNERS, MESSAGE_CARD_CORNERS, useBubblePart } from "../shared/bubble-part";
+import { usePane } from "@/ui/pane";
+import type { Corners } from "@/ui/radius";
+import { SPACE } from "@/ui/rhythm";
+import { os } from "@/ui/Text";
+import { BUBBLE_PART_CORNERS, BUBBLE_RADIUS, MESSAGE_CARD_CORNERS, useBubblePart } from "../shared/bubble-part";
 import { BUBBLE_PAD_V } from "./bubble-cap";
 import { keepSize, keptSize } from "./kept-sizes";
 import {
+  BUBBLE_LEAD,
   BUBBLES_EDGE,
   BUBBLES_END,
-  BUBBLES_INSET,
   bubbleFill,
   CHAT_TEXT,
   COMPACT_FACE,
   COMPACT_GAP,
+  incomingFill,
   MSG_INSET,
   quietInset,
+  ROW_BODY_INSET,
   rowBodyInset,
 } from "./logic";
+import { useRowEnv } from "./row-env";
 import { wallpaperKey } from "./wallpaper-logic";
 
 /** How this conversation's rows are drawn (`chatLookOf`, as on the web's `MessageLook`). */
@@ -72,16 +76,15 @@ export const RowLookContext = createContext<RowLook>(ROW_LOOK_DEFAULT);
 export const useRowLook = () => useContext(RowLookContext);
 
 /**
- * The conversation's look. My bubbles take the color of the agent I talk to, and the workspace's sky elsewhere. In a
- * personal workspace every conversation opens in bubbles, as a DM does (ADR 0159); the person's own choice wins.
+ * The conversation's look. When I choose a color, it follows the agent in a DM and the workspace’s sky elsewhere.
  * `channelId`: the conversation, whose background (its own, or the one behind every conversation) lifts its bubbles.
  */
 export function useConversationLook(dm: boolean, agentColor?: AgentColorName, channelId?: string | null): RowLook {
   const { org } = useOrg();
   const { colors, scheme } = useTheme();
-  const { style, tone } = chatLookOf(org?.chatPrefs, dm, isPersonal(org), "phone");
+  const { style, tone } = chatLookOf(org?.chatPrefs, dm);
   const text = CHAT_TEXT[textSizeOf(org?.chatPrefs)];
-  const fill = bubbleFill(agentColor ?? "sky", tone, colors.bg, scheme === "dark");
+  const fill = bubbleFill(agentColor ?? "sky", tone, colors, scheme === "dark");
   const wallpaper = Boolean(channelId) && hasWallpaper(wallpaperFor(org?.chatPrefs, channelId));
   return useMemo(
     () => ({ style, tone, fill, names: !dm, faces: facesShown(style, dm), text, wallpaper }),
@@ -100,7 +103,7 @@ export function useConversationWallpaper(
   agentColor?: AgentColorName,
 ): { wallpaper: Wallpaper; strength: number } {
   const { org } = useOrg();
-  const { style } = chatLookOf(org?.chatPrefs, dm, isPersonal(org), "phone");
+  const { style } = chatLookOf(org?.chatPrefs, dm);
   const chosen = wallpaperFor(org?.chatPrefs, channelId);
   const own = dm ? wallpaperHueOf(agentColor) : null;
   const strength = wallpaperStrength(style === "bubbles");
@@ -118,9 +121,10 @@ export const useRhythm = () => CHAT_RHYTHM[useRowLook().style];
  * Tamanho do texto and the conversation's look (its insets and faces).
  */
 export function useLayoutKey(): string {
-  const { fontScale } = useWindowDimensions();
-  // A conversation in a pane (ADR 0212) lays out at the pane's width, not the window's.
-  const width = useContentWidth();
+  // The window's, read once for every row (`RowEnv`); a conversation in a pane (ADR 0212) lays out at the pane's width.
+  const { width: windowWidth, fontScale } = useRowEnv();
+  const pane = usePane();
+  const width = pane ? pane.width : windowWidth;
   const { style, faces, text } = useRowLook();
   return `${Math.round(width)}:${fontScale}:${style}:${faces ? 1 : 0}:${text?.fontSize ?? 0}`;
 }
@@ -167,10 +171,9 @@ export function useMessageCardCorners(): Corners | null {
 }
 
 /**
- * The one frame of a card that shows in a message, spread last over the card's own: under someone else's words in a
- * conversation of bubbles it is a bubble of that message (its fill, its light edge over a background, no outline); in
- * a message of the other looks the raised surface with a hairline; outside a message (a mission's screen, the inbox)
- * the app's raised card with its shadow, at the card's own corners. `fill`: the color behind its content, for what
+ * The one frame of a card that shows in a message, spread last over the card's own: in a message the raised surface
+ * with a hairline, never the bubble's gray (in bubbles also its light edge over a background); outside a message (a
+ * mission's screen, the inbox) the app's raised card with its shadow, at the card's own corners. `fill`: the color behind its content, for what
  * fades into it or rings a face on it; `bubble`: whether it is a bubble part.
  */
 export function useMessageCardFrame(): { style: StyleProp<ViewStyle>; fill: string; bubble: boolean } {
@@ -181,15 +184,51 @@ export function useMessageCardFrame(): { style: StyleProp<ViewStyle>; fill: stri
   return useMemo(() => {
     if (part)
       return {
-        style: [{ backgroundColor: part.fill, borderWidth: 0 }, cardCorners, part.edge],
+        style: [
+          { backgroundColor: part.fill, borderColor: colors.line2, borderWidth: StyleSheet.hairlineWidth },
+          cardCorners,
+          part.edge,
+        ],
         fill: part.fill,
         bubble: true,
       };
     const style = inBody
       ? { backgroundColor: colors.raised, borderColor: colors.line2, borderWidth: StyleSheet.hairlineWidth }
-      : { backgroundColor: colors.raised, boxShadow: `${shadows.e1}, ${shadows.top}` };
+      : // The block's hairline in the edge's color: unset, it was drawn black (a request's "How it got here").
+        { backgroundColor: colors.raised, borderColor: colors.line2, boxShadow: `${shadows.e1}, ${shadows.top}` };
     return { style: [style, cardCorners], fill: colors.raised, bubble: false };
   }, [part, inBody, cardCorners, colors.raised, colors.line2, shadows]);
+}
+
+/**
+ * The frame of a table or code card in a message's words (`TableCard`, `CodeCard`): in a conversation of bubbles a
+ * sheet in the page's color with a hairline, standing on the bubble (the sunken gray on the bubble's gray read as one
+ * gray inside another, ADR 0259); in the other looks the sunken plate on the page.
+ */
+export function useWordsCard(): { fill: string; edge: string } {
+  const { colors } = useTheme();
+  const bubbled = useRowLook().style === "bubbles";
+  return bubbled ? { fill: colors.bg, edge: colors.line2 } : { fill: colors.sunken, edge: colors.line };
+}
+
+/**
+ * The one color under a message's words, said by its row (`MessageRow`): someone else's bubble, a mention's amber over
+ * it, or the screen. Null where no row says it.
+ */
+export const WordsSurfaceContext = createContext<string | null>(null);
+
+/**
+ * What a block lying flat on a message's words paints where it must hide what is under it (a chart's open points, a
+ * table's standing column and its fade): the color its row says, else the look's own (the bubble's gray, lifted over a
+ * background, or the screen with no bubbles).
+ */
+export function useWordsSurface(): string {
+  const said = useContext(WordsSurfaceContext);
+  const { colors, scheme } = useTheme();
+  const look = useRowLook();
+  if (said) return said;
+  if (look.style !== "bubbles") return colors.bg;
+  return incomingFill(colors, scheme, look.wallpaper);
 }
 
 /**
@@ -209,10 +248,11 @@ export const useQuietInset = () => quietInset(useRowLook());
 /**
  * A bubble's edge over a background (`RowLook.wallpaper`): the cards' light edge (`cardEdge`), outside the bubble as
  * their ring is, so nothing in it moves. The shadow's blurred layer barely shows over a background, and as a
- * `boxShadow` it cost each bubble two masked layers, drawn again on every frame of a scroll.
+ * `boxShadow` it cost each bubble two masked layers, drawn again on every frame of a scroll. None on Android, whose
+ * cards carry no ring.
  */
 export function liftedEdge(scheme: Scheme): ViewStyle | null {
-  return cardEdge(scheme);
+  return cardEdge(scheme, os);
 }
 
 /**
@@ -224,18 +264,22 @@ export const timesOnPull = (style: ChatStyle) => style === "bubbles" || style ==
 
 /** The rows' frames per style. */
 export const lookRows = StyleSheet.create({
-  bubblesRow: { paddingLeft: BUBBLES_INSET, paddingRight: BUBBLES_END, gap: 8 },
-  // A row with no face column (a DM): its bubble as far from the edge as mine.
-  bubblesBare: { paddingLeft: BUBBLES_EDGE },
-  bubblesSlot: { width: 30, paddingTop: 0 },
+  myBubbles: { paddingLeft: "15%", paddingRight: BUBBLES_EDGE },
+  bubblesRow: { paddingLeft: BUBBLES_EDGE, paddingRight: BUBBLES_END },
+  bubbleTurn: { paddingLeft: ROW_BODY_INSET.bubbles.left },
+  bubbleFace: { position: "absolute", left: -BUBBLE_LEAD, bottom: 0 },
+  bubbleLabel: { paddingLeft: SPACE[3] + SPACE[1] / 2 },
+  bubbleName: { fontWeight: "500" },
+  bubbleHead: { flexDirection: "row", alignItems: "center", gap: SPACE[2], paddingLeft: SPACE[1] },
+  bubbleAuthor: { flexShrink: 1, minWidth: 0 },
   compactRow: { paddingLeft: MSG_INSET, paddingRight: 12, gap: COMPACT_GAP },
   compactSlot: { width: COMPACT_FACE, paddingTop: 1 },
-  // One line is 40 tall: its 24 and 8 above and under.
+  // At the default text size one line is 39 points tall.
   bubble: {
     alignSelf: "flex-start",
     maxWidth: "100%",
     paddingVertical: BUBBLE_PAD_V,
-    paddingHorizontal: 14,
-    borderRadius: RADIUS.xl,
+    paddingHorizontal: SPACE[3] + SPACE[1] / 2,
+    borderRadius: BUBBLE_RADIUS,
   },
 });

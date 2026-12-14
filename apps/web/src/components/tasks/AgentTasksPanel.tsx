@@ -1,5 +1,6 @@
-import type { EndedTask, ManagedTask } from "@agenteschat/client";
+import type { ManagedTask } from "@agenteschat/client";
 import { TASK_MANAGER_POLL_MS, useTaskSteps } from "@agenteschat/client";
+import { keepWhole } from "@agenteschat/client/lib/format";
 import {
   agentCardLine,
   agentSummary,
@@ -12,11 +13,11 @@ import {
   waitsOnPerson,
 } from "@agenteschat/client/lib/task-manager";
 import { formatDuration } from "@agenteschat/client/lib/work";
-import { Button, EmptyState, Icon, PixelStop } from "@agenteschat/ui";
+import { Button, CloseButton, EmptyState, Icon, PixelStop } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar, AgentSpinner } from "@/components/AgentAvatar";
+import { AgentAvatar } from "@/components/AgentAvatar";
 import { QueueDialog } from "@/components/ComputerQueue";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { MetaLine } from "@/components/MetaLine";
@@ -43,8 +44,10 @@ import {
 import "@/components/threads/threads.css";
 
 /**
- * In a DM's header (ADR 0128), while the agent has tasks the person can see: the orbit (or the waiting mark),
- * "3 tarefas · 1 espera você" and a chevron. It opens and closes the agent's tasks in the side panel.
+ * In a DM's header (ADR 0128), while the agent has tasks the person can see: while none works, the waiting mark when
+ * one waits on you, else the clock (one at work, the agent's face beside it wears its aura: ADR 0084 §26), "3 tarefas
+ * · 1 espera você" (only what waits on you: someone else's ok isn't) and a chevron. It opens and closes the agent's
+ * tasks in the side panel.
  */
 export function AgentTasksPill() {
   const { t } = useTranslation();
@@ -64,9 +67,11 @@ export function AgentTasksPill() {
       aria-expanded={open}
       onClick={toggle}
     >
-      <span className="tm-pill__mark" aria-hidden="true">
-        {working ? <AgentSpinner agentId={working.agentId} size={14} /> : <WaitMark />}
-      </span>
+      {!working && (
+        <span className="tm-pill__mark" aria-hidden="true">
+          {wait ? <WaitMark /> : <Icon name="clock" size={14} />}
+        </span>
+      )}
       <span className="tm-pill__words" aria-hidden="true">
         {words}
         {wait && <span className="tm-pill__wait">{` · ${wait}`}</span>}
@@ -95,7 +100,6 @@ export function AgentTasksPanel({
   agentId,
   channelId,
   tasks,
-  ended,
   hidden = 0,
   onClose,
 }: {
@@ -104,8 +108,6 @@ export function AgentTasksPanel({
   channelId: string;
   /** The agent's tasks (`tasksOf`). */
   tasks: ManagedTask[];
-  /** What ended today (the task manager's), for "Feitas hoje". */
-  ended: EndedTask[];
   /** Its tasks the viewer may not see: it isn't free. */
   hidden?: number;
   onClose: () => void;
@@ -121,16 +123,10 @@ export function AgentTasksPanel({
   const name = dir.anyAgent(agentId)?.name ?? t("channel.unknownAgent");
   const title = t("taskManager.agentTasks", { name });
   const { waiting } = agentSummary(tasks);
-  const done = ended.filter((e) => e.agentId === agentId && e.status === "done").length;
   const stoppable = tasks.filter((task) => task.canStop && !stopping.has(task.runId)).map((task) => task.runId);
   // The page, with this agent's card chosen.
   const openManager = () =>
     void navigate({ to: "/org/$orgId/task-manager", params: { orgId: org.id }, search: { agent: agentId } });
-  const wells: [string, number][] = [
-    [t("taskManager.agentPanel.wells.now"), tasks.length],
-    [t("taskManager.agentPanel.wells.waiting"), waiting],
-    [t("taskManager.agentPanel.wells.done"), done],
-  ];
 
   return (
     <SidePanel className="tm-agentpanel" label={title} onClose={onClose}>
@@ -151,18 +147,10 @@ export function AgentTasksPanel({
             ]}
           />
         </div>
-        <Button size="sm" variant="ghost" iconOnly icon="close" aria-label={t("common.close")} onClick={onClose} />
+        <CloseButton label={t("threads.side.close")} onClick={onClose} />
       </header>
 
       <div className="thread-panel__page tm-panel__body">
-        <dl className="tm-panel__facts tm-agentpanel__wells">
-          {wells.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd className="ac-num">{value}</dd>
-            </div>
-          ))}
-        </dl>
         {tasks.length === 0 ? (
           <EmptyState size="panel" agent={lookOf(dir.agentById.get(agentId)) ?? true} mood="deal">
             {hidden > 0 ? agentCardLine(t, 0, hidden) : t("taskManager.agentPanel.none", { name })}
@@ -255,7 +243,7 @@ function TaskCard({
       ? [wait.state, wait.next, where].filter(Boolean).join(" · ")
       : taskState(task) === "queued"
         ? [t("taskManager.state.queued"), where].filter(Boolean).join(" · ")
-        : [where, program, formatDuration(t, taskAge(task, now))].filter(Boolean).join(" · ");
+        : [where, program, keepWhole(formatDuration(t, taskAge(task, now)))].filter(Boolean).join(" · ");
   const name = dir.anyAgent(task.agentId)?.name ?? t("channel.unknownAgent");
   const hasSteps = steps.data?.steps.some((s) => s.kind === "tool_call") ?? false;
   return (

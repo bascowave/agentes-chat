@@ -2,9 +2,9 @@ import type { Agent } from "@agenteschat/client";
 import {
   browserOnlyWhy,
   controlledBy,
-  handoffTimeLeft,
   isWaitingHandoff,
   useBrowserHandoffMutations,
+  useDesktopPicture,
   useMachineOutages,
 } from "@agenteschat/client";
 import {
@@ -19,6 +19,12 @@ import {
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { computerName, READY_FLASH_MS, WORKSPACE_COMPUTER_KIND } from "@agenteschat/client/lib/computer";
+import {
+  maintenanceDetails,
+  maintenanceLine,
+  maintenanceOf,
+  maintenanceShort,
+} from "@agenteschat/client/lib/computer-maintenance";
 import { helpingDevices, withHelping } from "@agenteschat/client/lib/devices";
 import { clockAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -189,7 +195,7 @@ export function ComputerDialog({ agent, open, onClose }: { agent: Agent; open: b
   const toast = useToast();
   const actions = useBrowserHandoffMutations(org.id);
   const [poll, setPoll] = useState<number | false>(POLL_MS);
-  const view = useAgentComputer(agent, { poll: open ? poll : false, runs: true });
+  const view = useAgentComputer(agent, { poll: open ? poll : false, runs: true, wake: true });
   const surface = view.facts ? surfaceOf(view.facts) : null;
   useEffect(() => setPoll(surface === "screen" ? false : surface === "page" ? PAGE_POLL_MS : POLL_MS), [surface]);
   const [sub, setSub] = useState<HTMLElement | null>(null);
@@ -248,7 +254,7 @@ export function ComputerDialog({ agent, open, onClose }: { agent: Agent; open: b
         </>
       }
       closeLabel={t("common.close")}
-      width={1280}
+      size="full"
       className={cx(
         "cmp-dialog",
         full && "is-full",
@@ -294,7 +300,7 @@ export function ComputerStage({
   agent: Agent;
   view: AgentComputerView;
   surface: ComputerSurface | null;
-  slots: Omit<DialogHeadSlots, "watching">;
+  slots: Omit<DialogHeadSlots, "watching" | "last">;
   /** Going to the agent's page from here closes the dialog. */
   onLeave: () => void;
 }) {
@@ -336,7 +342,10 @@ export function ComputerStage({
   useLayoutEffect(() => {
     if (surface !== "screen" && surface !== "page") kept.current = null;
   }, [surface, kept]);
-  const head: DialogHeadSlots = { ...slots, watching };
+  const picture = useDesktopPicture(org.id, agent.id, { enabled: view.ready && !view.forbidden, once: true });
+  const others = f?.handoff?.status === "active" && !mine;
+  const last = picture && !others && !view.forbidden ? `data:image/jpeg;base64,${picture.data}` : null;
+  const head: DialogHeadSlots = { ...slots, watching, last };
   const refused = (err: unknown) =>
     slots.say((err as { status?: number }).status === 409 ? t("browser.card.busy") : t("browser.card.openFailed"));
   const help = () => waiting && actions.takeControl.mutate(waiting.id, { onError: refused });
@@ -350,9 +359,10 @@ export function ComputerStage({
   const openTools = () => goTo({ tab: "access" });
   const choose = () => goTo({ tab: "settings", sec: "computer" });
 
-  // Under a cover the screen opens from by itself, the screen's line: the screen opens where its cover was. The covers
-  // that stay until someone acts take its room.
-  const notice = <ScreenNotice name={agent.name} />;
+  // Under a cover the screen opens from by itself, the screen's line, its words already there (where its internet goes
+  // out): the screen opens where its cover was, and the row under it is never an empty band. The covers that stay
+  // until someone acts take its room.
+  const notice = <ScreenNotice name={agent.name} machine={machine} />;
   let body: ReactNode;
   let steps: ReactNode = null;
   if (!f || !view.ready) {
@@ -440,13 +450,11 @@ export function ComputerStage({
                   ? t("agentComputer.ask.banner", {
                       ...g,
                       ask: waiting.instructions,
-                      time: handoffTimeLeft(t, waiting, now) ?? "",
                     })
                   : t("agentComputer.ask.bannerOther", {
                       ...g,
                       person: person(waiting.requestedForUserId),
                       ask: waiting.instructions,
-                      time: handoffTimeLeft(t, waiting, now) ?? "",
                     })
               }
               action={
@@ -478,7 +486,15 @@ export function ComputerStage({
               // A computer with a screen whose browser alone this person drives: the page, labeled, not the screen.
               <Banner tone="info" text={t("desktop.browserOnly.title")} help={t(browserOnlyWhy(view.desktop), g)} />
             )}
-            <BrowserCard agentId={agent.id} name={agent.name} handoff={f.handoff} surface canTakeOver={canTakeOver} />
+            <BrowserCard
+              agentId={agent.id}
+              name={agent.name}
+              handoff={f.handoff}
+              surface
+              canTakeOver={canTakeOver}
+              opens={!f.held && !paused}
+              working={f.working}
+            />
           </>
         )}
       </>
@@ -493,14 +509,16 @@ export function ComputerStage({
   } else if (machine && !machine.online && !machine.standby) {
     const since = machine.lastSeenAt ? clockAt(i18n.language, machine.lastSeenAt) : null;
     const outage = outages.data?.outages.find((o) => o.machineId === machine.id);
-    body = machine.moving ? (
+    const away = maintenanceOf(machine);
+    body = away?.away ? (
       <>
-        <DialogHead sub={t("machines.moving.short")} />
+        <DialogHead sub={maintenanceShort(t, away)} />
         <Stage>
           <Cover
             color={color}
             art={<ComputerPortrait kind={WORKSPACE_COMPUTER_KIND} state="paused" size={96} />}
-            text={t("machines.moving.line")}
+            text={maintenanceLine(t, away)}
+            help={maintenanceDetails(t, i18n.language, away).join(" ")}
           />
         </Stage>
         {notice}
@@ -608,7 +626,9 @@ export function ComputerStage({
             color={color}
             icon="globe"
             text={t("agentComputer.state.browserOff", { ...g, computer })}
-            help={browserOneClick ? undefined : t("browser.machine.offHelp")}
+            help={
+              browserOneClick ? undefined : t("browser.machine.offHelp", { device: t("machines.thisMac.device.mac") })
+            }
             action={browserOneClick && machine ? <MachineToolButton machine={machine} tool="browser" /> : undefined}
           />
         </Stage>

@@ -39,28 +39,32 @@ function worst(status: "pending" | "approved") {
 }
 
 describe("a request card at its worst", () => {
-  test("its why draws code as code, Ver detalhes under its words, a long value on a row of its own", async () => {
+  test("its why draws code as code, Detalhes at the decision's end, a long value on a row of its own", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(worst("pending")) });
     await settle(4);
     const card = screen().getByRole("group", { name: "Pedido de aprovação" });
-    expect(card.querySelector(".rq__lead code.ac-inlinecode")?.textContent).toBe(
+    expect(card.querySelector(".rq__why code.ac-inlinecode")?.textContent).toBe(
       "bun test apps/web/test/request-card.test.tsx",
     );
-    expect(card.querySelector(".rq__lead strong")?.textContent).toBe("aprovação");
-    const more = card.querySelector(".rq__wt > .rq__more") as HTMLElement;
-    expect(more).toBeTruthy();
+    expect(card.querySelector(".rq__why strong")?.textContent).toBe("aprovação");
+    const more = card.querySelector(".rq__foot .rq__end > .rq__more") as HTMLElement;
+    expect(more.textContent).toBe("Detalhes");
     await act(async () => fireEvent.click(more));
     await settle(3);
+    // The text it will write stands on its own over the decision (ADR 0273); the other values are rows, a long one
+    // on a row of its own.
+    expect(card.querySelector(".rq-change")?.textContent).toContain(LONG_VALUE);
     const rows = [...card.querySelectorAll(".ap-exact__rows > div")] as HTMLElement[];
-    expect(rows.find((r) => r.textContent?.includes(LONG_VALUE))?.hasAttribute("data-long")).toBe(true);
+    expect(rows.find((r) => r.textContent?.includes(LONG_ADDRESS))?.hasAttribute("data-long")).toBe(true);
   });
 
   test("approved ahead: when it runs is a quiet line under who approved, never the card's time", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(worst("approved")) });
     await settle(4);
     const pill = screen().getByRole("group", { name: "Aprovação concluída" });
-    expect(pill.querySelector(".rq__answer-note")?.textContent).toMatch(/^Agendado para /);
-    expect(pill.querySelector(".rq__answer-time")?.textContent).not.toMatch(/Agendado/);
+    // One line, how it ended and what it was: when it runs is the quiet note under it.
+    expect(pill.querySelector(".rq-done__note")?.textContent).toMatch(/^Agendado para /);
+    expect(pill.querySelector(".ac-eventpill__text")?.textContent).not.toMatch(/Agendado/);
     expect(within(pill).getByRole("button", { name: "Cancelar" })).toBeTruthy();
   });
 
@@ -97,15 +101,19 @@ describe("a request card at its worst", () => {
     const card = screen().getByRole("group", { name: "Pergunta de Ada" });
     expect(card.classList.contains("rq--ended")).toBe(true);
     expect(card.querySelector(".rq__lead")?.textContent).toContain("Para qual endereço mando a nota fiscal");
-    const answer = card.querySelector(".rq__answer-text") as HTMLElement;
+    const answer = card.querySelector(".rq__result-text") as HTMLElement;
     expect(answer.textContent).toContain("Respondida por João Guilherme de Albuquerque Vasconcelos Neto");
     expect(answer.querySelector("b")?.textContent).toContain(LONG_ADDRESS);
-    // Ended: the choices are gone and nothing in it can be pressed.
-    expect(within(card).queryByRole("button")).toBeNull();
+    // The channel byline still opens the profile. No choices remain.
+    expect(
+      within(card)
+        .queryAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Ada"]);
   });
 });
 
-/** The seed's request in #eng as one that offers Aprovar sempre: three buttons and the time left in its footer. */
+/** The seed's request in #eng as one that offers Aprovar sempre: two buttons and the ⋯ in its footer. */
 function always(state = worst("pending")) {
   const first = state.approvals[0];
   if (!first) throw new Error("no approval");
@@ -138,20 +146,24 @@ describe("an email to an address that never breaks on its own", () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(4);
     const card = screen().getByRole("group", { name: "Pedido de aprovação" });
-    expect(card.querySelector(".rq__wt b")?.textContent).toContain(LONG_ADDRESS);
+    expect(card.querySelector(".rq__heading b")?.textContent).toContain(LONG_ADDRESS);
   });
 });
 
 describe("a request card's footer in long languages", () => {
-  test("three buttons and the time left, in German and Japanese: 32 tall, 8 apart, wrapping at their own widths", async () => {
+  test("two buttons and Detalhes, in German and Japanese: 32 tall, 8 apart, wrapping at their own widths", async () => {
     const { services } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(always()) });
     await settle(4);
     const foot = () => document.querySelector('.rq[data-ask-kind="approval"] .rq__foot');
-    expect(foot()?.querySelectorAll(":scope > .ac-btn")).toHaveLength(3);
+    const row = () =>
+      [...(foot()?.children ?? [])].map((el) =>
+        el.matches(".rq__end") ? "details" : el.className.includes("ac-btn") ? "button" : el.className,
+      );
+    expect(row()).toEqual(["button", "button", "details"]);
     await showIn(services, "de");
-    expect(foot()?.querySelectorAll(":scope > .ac-btn")).toHaveLength(3);
+    expect(row()).toEqual(["button", "button", "details"]);
     await showIn(services, "ja");
-    expect(foot()?.querySelectorAll(":scope > .ac-btn")).toHaveLength(3);
+    expect(row()).toEqual(["button", "button", "details"]);
   });
 });
 
@@ -293,7 +305,7 @@ describe("headers at their worst: the name wraps whole, the glyphs go under it a
     expect(acts.lastElementChild?.matches(".dm-side-toggle")).toBe(true);
   });
 
-  test("a channel: the # and its name, then threads, pins, settings, members and the search", async () => {
+  test("a channel: the # and its name (its menu), then the search and the column's toggle", async () => {
     const state = seedState();
     const eng = state.channels.find((c) => c.id === ENG_ID);
     if (!eng) throw new Error("no #eng");
@@ -303,6 +315,8 @@ describe("headers at their worst: the name wraps whole, the glyphs go under it a
     const { header, line, acts } = lineOf();
     expect(line.firstElementChild?.matches(".channel__head-text")).toBe(true);
     expect(within(header).getByRole("heading", { level: 1, name: LONG_CHANNEL })).toBeTruthy();
-    expect(within(acts).getByRole("button", { name: "Configurações do canal" })).toBeTruthy();
+    expect(within(header).getByRole("button", { name: LONG_CHANNEL }).getAttribute("aria-haspopup")).toBe("menu");
+    expect(within(acts).getByRole("button", { name: "Buscar" })).toBeTruthy();
+    expect(acts.lastElementChild?.matches(".channel__side-toggle")).toBe(true);
   });
 });

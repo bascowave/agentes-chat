@@ -10,7 +10,7 @@ import {
   quickReply,
   waitingCardOf,
 } from "@agenteschat/client/lib/notifications";
-import { Button, CountBadge, cx, Icon, Kbd, Locked, prefersReducedMotion } from "@agenteschat/ui";
+import { Button, CloseButton, CountBadge, cx, Icon, Locked, prefersReducedMotion } from "@agenteschat/ui";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   type CSSProperties,
@@ -30,6 +30,7 @@ import { useNotificationOpener } from "@/components/NotificationOpen";
 import { type Dir, Face, Headline, SystemFace } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { isVisibleInActivity } from "@/lib/activity-dom";
 import { island } from "@/lib/island";
 import "./notice-island.css";
 
@@ -45,8 +46,6 @@ const SENT_MS = 1400;
 const OPEN_MAX = 4;
 /** The closing island folds back into itself. */
 const LEAVE_MS = 340;
-/** The key's cap, as the keyboard prints it (not words to translate). */
-const ESC = "Esc";
 
 /**
  * The island (ADR 0071 §9): a dark pill at the top of the window, centered on it, with what reached me while I'm
@@ -91,7 +90,8 @@ export function NoticeIsland() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page brings other headers to measure
   useLayoutEffect(() => {
     if (!showing) return;
-    const heads = () => [...document.querySelectorAll(".channel__header")];
+    const heads = () =>
+      [...document.querySelectorAll<HTMLElement>(".channel__header")].filter((el) => isVisibleInActivity(el));
     const measure = () => {
       const bottoms = heads().map((h) => h.getBoundingClientRect().bottom);
       setHeadBottom(bottoms.length ? Math.max(...bottoms) : null);
@@ -200,10 +200,6 @@ export function NoticeIsland() {
               <Link to="/org/$orgId/notifications" params={{ orgId: org.id }} className="ni__all">
                 {t("island.all")}
               </Link>
-              <span className="ni__hint">
-                <Kbd>{ESC}</Kbd>
-                {t("island.closes")}
-              </span>
             </div>
           </section>
         ) : (
@@ -268,14 +264,7 @@ export function NoticeIsland() {
 /** Whoever called; nobody behind it (the workspace telling), what it is about, else a bell. */
 function Who({ n, dir, className }: { n: AppNotification; dir: Dir; className?: string }) {
   if (n.actors[0]) return <Face actor={n.actors[0]} dir={dir} size="sm" className={className} />;
-  // SystemFace is plain markup (no hooks): null for kinds it has no face for.
-  return (
-    SystemFace({ n, className: cx("ni__sys", className) }) ?? (
-      <span className={cx("ni__sys", className)} aria-hidden="true">
-        <Icon name="bell" size={16} />
-      </span>
-    )
-  );
+  return <SystemFace n={n} className={cx("ni__sys", className)} />;
 }
 
 function Line({ n, className }: { n: AppNotification; className?: string }) {
@@ -455,15 +444,7 @@ function NoticeRow({ n, dir, channelName }: { n: AppNotification; dir: Dir; chan
           </>
         )}
       </div>
-      <Button
-        variant="ghost"
-        size="sm"
-        icon="close"
-        iconOnly
-        aria-label={t("island.dismiss")}
-        className="ni__x"
-        onClick={() => island.dismiss(n.id)}
-      />
+      <CloseButton label={t("island.dismiss")} className="ni__x" onClick={() => island.dismiss(n.id)} />
     </li>
   );
 }

@@ -1,8 +1,8 @@
 /*
- * The island (ADR 0071 §9): a dark pill at the top, centered on the window (not the work area beside the sidebar,
- * open or collapsed), in both themes (the dark tokens inside it, `data-theme="dark"`). Closed, it is a pill: what
- * sits at its ends (the face, "Ver") is fully round and as far from the end as from the top, so it follows the curve.
- * Open, it is a box whose corner is the face tile's plus the room around it.
+ * The island (ADR 0071 §9): a dark bar at the top, centered on the window (not the work area beside the sidebar,
+ * open or collapsed), in both themes (the dark tokens inside it, `data-theme="dark"`). Closed, it is one line: what
+ * sits at its ends (the face, "Ver") has the house corner and is as far from the end as from the top, and the bar's
+ * corner is theirs plus that room. Open, it is a box whose corner is the face tile's plus the room around it.
  */
 .ni-wrap {
   position: fixed;
@@ -19,8 +19,8 @@
 .ni {
   /* Its own ground, also the ring that cuts the small faces out of each other. */
   --ni-bg: #141413;
-  /* Its corner, also the one its grow and fold clip ends on. */
-  --ni-r: 24px;
+  /* Its corner, also the one its grow and fold clip ends on: Ver's (the kit's 32 button) plus the 8 around it. */
+  --ni-r: 18px;
   pointer-events: auto;
   max-width: min(560px, 100%);
   background: var(--ni-bg);
@@ -34,9 +34,10 @@
 }
 :root[data-theme="dark"] .ni {
   --ni-bg: #000;
+  /* On the near-black page the black island keeps its shape by the overlays' ring (e3's). */
   box-shadow:
     0 18px 40px -14px rgba(0, 0, 0, 0.8),
-    0 0 0 1px rgba(255, 255, 255, 0.12);
+    0 0 0 1px var(--line2);
 }
 /* It grows out of a circle as tall as itself, and folds back into it. */
 @keyframes ni-in {
@@ -92,7 +93,7 @@
   flex: none;
   margin-right: var(--space-2);
   border: 0;
-  border-radius: var(--radius-full);
+  border-radius: var(--control-r-sm);
   box-shadow: none;
   background: rgba(255, 255, 255, 0.12);
   color: var(--ink);
@@ -102,9 +103,10 @@
 .ni__see.ac-btn:hover {
   background: rgba(255, 255, 255, 0.2);
 }
+/* The pill fills the island, which clips for its grow and fold: its ring goes inside. */
 html:not([data-pointer]) .ni__pill:focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring);
+  box-shadow: var(--focus-ring-inset);
 }
 .ni__pill > *:not(.ni__line) {
   animation: ni-fade 0.3s 0.18s both;
@@ -120,9 +122,9 @@ html:not([data-pointer]) .ni__pill:focus-visible {
   height: 32px;
   flex: none;
 }
-/* Round in the pill, an agent's tile too (its sky and hairline follow): the open card, chat and lists keep the tile. */
+/* In the pill a person's face takes an agent's tile corner, the house 30%, as Ver does: the pill's corner follows both. */
 .ni .ni__pill > .ni__face {
-  border-radius: 50%;
+  border-radius: 30%;
 }
 .ni__head {
   flex: none;
@@ -188,7 +190,8 @@ html:not([data-pointer]) .ni__pill:focus-visible {
 
 /* Small: only the requests waiting on me are left, shrunk. */
 .ni--small {
-  --ni-r: 20px;
+  /* Ver's corner plus the 4 around it. */
+  --ni-r: 14px;
 }
 .ni--small .ni__pill {
   height: 40px;
@@ -231,7 +234,7 @@ html:not([data-pointer]) .ni__pill:focus-visible {
   animation: ni-fade 0.3s both;
 }
 .ni__item + .ni__item {
-  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: 0 -1px 0 var(--line);
 }
 /* Room for the × beside the headline's line. */
 .ni__title {
@@ -336,17 +339,20 @@ html:not([data-pointer]) .ni__choice:focus-visible {
   line-height: 1.42;
   color: var(--ink2);
 }
+/* On the face's line: the 32 box's middle where the 32 face's is, the row's padding above both. */
 .ni__x {
   position: absolute;
-  top: 6px;
+  top: var(--space-3);
   right: 6px;
 }
+/* Its divider inset as the one between notices (the list's 8), the words where they were. */
 .ni__foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 18px 12px;
+  margin: 0 var(--space-2);
+  padding: 8px 10px 12px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   font-size: 12.5px;
   color: var(--ink-muted);
@@ -359,11 +365,6 @@ html:not([data-pointer]) .ni__choice:focus-visible {
 .ni__all:hover {
   color: var(--ink);
   text-decoration: underline;
-}
-.ni__hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 @media (max-width: 720px) {

@@ -50,7 +50,8 @@ describe("one call is its own line, with no 'Usou 1 ferramenta' to open", () => 
     expect(block.textContent).not.toContain("Usou 1 ferramenta");
     const row = block.querySelector(".ac-tools__row") as HTMLElement;
     expect(row.querySelector("b")?.textContent).toBe("Criou uma rotina");
-    expect(row.querySelector(".ac-tools__time")?.textContent).toBe("900 ms");
+    // Its time in the line's tip: the line says what it did and how it ended.
+    expect(row.getAttribute("aria-description")).toBe("900 ms");
     expect(row.querySelector(".ac-pixdone")).not.toBeNull();
     // Still at work: the same line says what it does now.
     await rerender([call("1", "create_routine", { running: true })]);
@@ -92,7 +93,7 @@ describe("one call is its own line, with no 'Usou 1 ferramenta' to open", () => 
     expect(block.querySelector(".ac-tools__head")).toBeNull();
     const row = block.querySelector("button.ac-tools__row") as HTMLElement;
     expect(row.querySelector("b")?.textContent).toBe("Criou uma rotina");
-    expect(row.querySelector(".ac-tools__time")?.textContent).toBe("870 ms");
+    expect(row.getAttribute("aria-description")).toBe("870 ms");
     expect(asked).toEqual([]);
     await click(row);
     expect(asked).toEqual(["r-1"]);
@@ -129,7 +130,7 @@ describe("one call is its own line, with no 'Usou 1 ferramenta' to open", () => 
     expect(failed?.querySelector(".ac-tools__row b")?.textContent).toBe("Deu erro criando uma rotina");
     expect(failed?.querySelector(".ac-pixfail")).not.toBeNull();
     expect(old?.querySelector(".ac-tools__row b")?.textContent).toBe("Criou uma tarefa");
-    expect(old?.querySelector(".ac-tools__time")?.textContent).toBe("4 s");
+    expect(old?.querySelector(".ac-tools__row")?.getAttribute("aria-description")).toBe("4 s");
     expect(two?.querySelector(".ac-tools__head .ac-tools__text")?.textContent).toBe("Usou 2 ferramentas");
   });
 });
@@ -444,6 +445,30 @@ describe("a question for one person", () => {
   });
 });
 
+test("an answer holding an address wraps after its slashes, its words whole", async () => {
+  const said = "Send it to https://example.com/reports/2026/q3.pdf";
+  await openChannel(() => {
+    const m = answer("q-done", []);
+    const question = {
+      id: "q-1",
+      agentId: ADA_ID,
+      channelId: ENG_ID,
+      threadId: null,
+      messageId: m.id,
+      text: "Where should the report go?",
+      choices: null,
+      status: "answered",
+      answer: said,
+      answeredByUserId: "u-joao",
+      answeredAt: at(5),
+    };
+    return [{ ...m, meta: { ...m.meta, question } } as Message];
+  });
+  const words = document.querySelector(".rq__answer") as HTMLElement;
+  expect(words.textContent).toBe(said);
+  expect(words.querySelectorAll("wbr")).toHaveLength(5);
+});
+
 describe("a receipt's words stay whole", () => {
   test("a receipt is its sentence alone: no Desfazer, no time, no room kept for one", async () => {
     await openChannel((id) => [answer(id, [{ undoableUntil: inMs(200_000) }])]);
@@ -485,7 +510,7 @@ describe("what a reply names opens over the conversation", () => {
     expect(screen().queryByRole("dialog")).toBeNull();
   });
 
-  test("the routine's tag on its message, a task and the memory in receipts open in place too", async () => {
+  test("the routine's head on its message and a task in receipts open in place too; a memory takes no receipt", async () => {
     let task = { number: 0, title: "" };
     const { router } = await openChannel((id, issue) => {
       task = issue;
@@ -510,20 +535,14 @@ describe("what a reply names opens over the conversation", () => {
     await settle(3);
     expect(screen().queryByRole("dialog")).toBeNull();
 
-    await click(screen().getByRole("link", { name: /^Rotina «Relatório de pagamentos»/ }));
+    await click(screen().getByRole("link", { name: "Relatório de pagamentos" }));
     expect(router.state.location.pathname).toBe(channel);
     expect(screen().getByRole("dialog", { name: "Relatório de pagamentos" })).toBeTruthy();
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
     await settle(3);
 
-    await click(screen().getByRole("link", { name: "memória" }));
-    expect(router.state.location.pathname).toBe(channel);
-    const panel = screen().getByRole("complementary", { name: "Perfil da Ada" });
-    expect(
-      within(panel)
-        .getByRole("tab", { name: /^Memória/ })
-        .getAttribute("aria-selected"),
-    ).toBe("true");
+    // What it saved to its memory is said in its own words: no receipt links to it.
+    expect(screen().queryByRole("link", { name: "memória" })).toBeNull();
   });
 });
 

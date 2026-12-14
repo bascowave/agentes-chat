@@ -149,6 +149,8 @@ describe("wiki rules", () => {
     expect(graphWidth(400, 560)).toBe(560);
     expect(graphWidth(9000, 420)).toBe(2240);
     expect(graphWidth(0, 0)).toBe(960);
+    // The home's preview, drawn 200 tall in a narrow column's 248x180 box: its own shape, not a wide strip shrunk.
+    expect(graphWidth(248, 180, 200)).toBe(276);
   });
 });
 
@@ -185,10 +187,9 @@ describe("the wiki", () => {
     // One column: what is around the page comes after its text, no side column.
     expect(screen().queryByRole("complementary", { name: "Sobre a página" })).toBeNull();
     const aside = screen().getByRole("region", { name: "Sobre a página" });
-    expect(aside.textContent).toContain("por Ada, a pedido de Walter");
-    expect(within(aside).getByRole("region", { name: "Agentes que usam esta página" }).textContent).toContain(
-      "Nenhum agente consultou ainda",
-    );
+    // Only what it holds: no agent used it yet, so no empty column says so; its history opens from "editou".
+    expect(within(aside).queryByRole("region", { name: "Agentes que usam esta página" })).toBeNull();
+    expect(within(aside).queryByRole("region", { name: "Histórico" })).toBeNull();
     // Search filters the tree.
     await type(screen().getByRole("searchbox", { name: "Buscar páginas" }), "glos");
     expect(within(tree).queryByRole("link", { name: "Onboarding" })).toBeNull();
@@ -224,6 +225,39 @@ describe("the wiki", () => {
     expect(call?.args[1]).toBe("deploy");
     expect(call?.args[2]).toMatchObject({ baseVersion: 1 });
     expect(document.body.textContent).toContain("Página salva.");
+  });
+
+  test("the page's folder while editing: the folders with a search, a name not there made a folder, saved with the page", async () => {
+    const { state } = await go("wiki/deploy");
+    await click(screen().getByRole("button", { name: /^Editar/ }));
+    const props = document.querySelector(".wiki-props") as HTMLElement;
+    const options = () =>
+      within(screen().getByRole("listbox", { name: "Pasta (opcional)" }))
+        .getAllByRole("option")
+        .map((o) => [o.textContent, o.getAttribute("aria-selected")]);
+    await click(within(props).getByRole("button", { name: "Processos" }));
+    expect(options()).toEqual([
+      ["Sem pasta", "false"],
+      ["Processos", "true"],
+    ]);
+    const search = screen().getByRole("searchbox", { name: "Buscar pasta" });
+    await type(search, "Processos/RH");
+    expect(options()).toEqual([["Criar pasta “Processos/RH”", "false"]]);
+    await act(async () => fireEvent.keyDown(search, { key: "Enter" }));
+    expect(screen().queryByRole("listbox", { name: "Pasta (opcional)" })).toBeNull();
+    // The new folder is a choice under its parent at once.
+    await click(within(props).getByRole("button", { name: "Processos/RH" }));
+    expect(options()).toEqual([
+      ["Sem pasta", "false"],
+      ["Processos", "false"],
+      ["RH", "true"],
+    ]);
+    await act(async () =>
+      fireEvent.keyDown(screen().getByRole("searchbox", { name: "Buscar pasta" }), { key: "Escape" }),
+    );
+    await click(screen().getByRole("button", { name: /^Salvar/ }));
+    await settle(6);
+    expect(state.calls.find((c) => c.method === "wiki.update")?.args[2]).toMatchObject({ folder: "Processos/RH" });
   });
 
   test("one column: the page's actions on its bar, who sees it under the title", async () => {
@@ -816,8 +850,16 @@ describe("Obsidian vaults", () => {
         name: "Mais ações: Wiki",
       }),
     ).toBeTruthy();
-    const [open] = screen().getAllByRole("button", { name: /^Importar$/ });
-    await click(open as HTMLElement);
+    const more = within(document.querySelector(".ac-pagehead") as HTMLElement).getByRole("button", {
+      name: "Mais opções",
+    });
+    more.focus();
+    await act(async () => {
+      fireEvent.keyDown(more, { key: "Enter" });
+      fireEvent.keyUp(more, { key: "Enter" });
+    });
+    await settle(2);
+    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Importar" }));
     const dialog = screen().getByRole("dialog", { name: "Importar para a wiki" });
     await click(within(dialog).getByRole("button", { name: "Obsidian" }));
     const input = within(dialog).getByLabelText("Escolher .zip ou .md") as HTMLInputElement;
@@ -856,16 +898,21 @@ describe("Obsidian vaults", () => {
 });
 
 describe("the wiki's header", () => {
-  test("one subtitle line, then one link to how the wiki works", async () => {
+  test("one subtitle line; importing and how the wiki works in its more menu", async () => {
     await go("wiki");
     const head = document.querySelector(".ac-pagehead") as HTMLElement;
-    expect(head.querySelector(".ac-pagehead__meta")?.textContent).toBe(
-      "O que a empresa sabe, em páginas ligadas. Como a wiki funciona",
-    );
-    const how = within(head).getByRole("link", { name: "Como a wiki funciona" });
-    expect(how.getAttribute("href")).toBe("https://agentes.chat/pt/docs/wiki");
-    expect(how.getAttribute("target")).toBe("_blank");
-    expect(how.getAttribute("rel")).toBe("noopener noreferrer");
-    expect(how.className).toBe("ac-link ac-link--muted");
+    expect(head.querySelector(".ac-pagehead__meta")?.textContent).toBe("O que a empresa sabe, em páginas ligadas.");
+    expect(within(head).queryByRole("link", { name: "Como a wiki funciona" })).toBeNull();
+    const more = within(head).getByRole("button", { name: "Mais opções" });
+    more.focus();
+    await act(async () => {
+      fireEvent.keyDown(more, { key: "Enter" });
+      fireEvent.keyUp(more, { key: "Enter" });
+    });
+    await settle(2);
+    const items = within(screen().getByRole("menu"))
+      .getAllByRole("menuitem")
+      .map((i) => i.textContent);
+    expect(items).toEqual(["Importar", "Como a wiki funciona"]);
   });
 });
